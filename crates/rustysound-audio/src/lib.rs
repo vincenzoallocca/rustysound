@@ -185,7 +185,6 @@ pub enum AudioDeviceError {
     Wasapi(String),
 }
 
-
 #[cfg(windows)]
 struct WasapiComApartmentGuard;
 
