@@ -1,0 +1,50 @@
+# RustySound implementation status
+
+This branch is an active migration, not a release build.
+
+## Implemented and covered by deterministic code
+
+- Rust workspace split into app, core, audio, UI and DSP crates.
+- Windows-only WASAPI dependency and active endpoint enumeration for render and
+  capture endpoints.
+- Mix-format inspection: sample rate, channel count, container bits, block
+  alignment and sample subtype.
+- Opt-in shared-mode WASAPI render smoke test:
+  `cargo run --release -p rustysound-app -- --audio-smoke-test`.
+- Preallocated capture/playback/file-playback buffer owner and checked buffer
+  sizing.
+- Atomic worker stop signal with cross-thread test.
+- Independent Rust ten-band peaking EQ and preamp processing chain, with fixed
+  per-channel filter state and no heap allocation in its sample processing
+  method.
+- Settings parser/store and five starter presets.
+- Initial native Win32 diagnostic window.
+- Windows process sampler and repeatable benchmark protocol.
+
+## Not implemented yet
+
+- Continuous WASAPI capture-to-render passthrough with format conversion,
+  resampling, queueing, device failover and graceful restart.
+- Detection and routing through the installed FxSound virtual endpoint as the
+  actual audio path.
+- FFI bridge to the original `DfxDsp` C++ engine. The Rust EQ is a separate
+  starter implementation and is not numerically equivalent to FxSound.
+- Full application controls, preset selection/edit/save UI, settings dialog,
+  system tray, notifications, hotkeys, accessibility and update workflow.
+- Installer/package integration and driver-presence checks.
+- Hardware-backed audio regression tests and before/after RAM/CPU results.
+
+## Driver safety
+
+The original driver files and installer projects are kept unchanged. The
+current app only enumerates Windows endpoints and can play an opt-in test tone
+through the Windows default render endpoint. It does not install, update,
+replace or configure the FxSound driver.
+
+## Validation boundary
+
+GitHub Actions can compile and test the Rust workspace on a Windows runner.
+It cannot validate the user's real endpoint topology, installed FxSound
+virtual driver, Bluetooth/HDMI transitions, audible quality, or memory
+consumption on the user's machine. Those require hardware testing after the
+continuous passthrough and original DSP bridge are implemented.
