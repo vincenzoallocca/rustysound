@@ -66,3 +66,18 @@ Working set and private bytes are different metrics. Report both. A lower
 working set alone can reflect paging rather than lower private memory use.
 Compare release builds and report the full distribution, not a single best
 sample.
+
+## WASAPI render smoke test
+
+On a Windows machine, build the release binary and explicitly run:
+
+```powershell
+cargo run --release -p rustysound-app -- --audio-smoke-test
+```
+
+This opt-in diagnostic plays a low-level 440 Hz tone for three seconds through
+the default shared-mode render endpoint. It checks endpoint activation,
+format negotiation, event-driven buffer submission and stream shutdown. It is
+not the FxSound virtual-device passthrough, does not capture microphone or
+system audio, and does not apply the FxSound DSP. Do not run it where test
+audio would be disruptive.
