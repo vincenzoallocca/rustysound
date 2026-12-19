@@ -91,7 +91,10 @@ impl AppSettings {
             "[general]\nenabled={}\nmaster_gain_db={}\nselected_preset={}\n\n[eq]\n",
             self.effects.enabled,
             self.effects.master_gain_db,
-            self.selected_preset.replace('\n', "").replace('\r', "").replace('=', "")
+            self.selected_preset
+                .replace('\n', "")
+                .replace('\r', "")
+                .replace('=', "")
         );
         for (index, gain) in self.equalizer_db.iter().enumerate() {
             output.push_str(&format!("band{}={}\n", index + 1, gain));
@@ -165,7 +168,11 @@ impl SettingsStore {
 
     pub fn default_path() -> Option<PathBuf> {
         if let Some(app_data) = std::env::var_os("APPDATA") {
-            return Some(PathBuf::from(app_data).join("RustySound").join("settings.ini"));
+            return Some(
+                PathBuf::from(app_data)
+                    .join("RustySound")
+                    .join("settings.ini"),
+            );
         }
         std::env::var_os("HOME").map(|home| {
             PathBuf::from(home)
@@ -234,9 +241,8 @@ mod tests {
 
     #[test]
     fn parser_rejects_out_of_range_values() {
-        let settings = AppSettings::from_ini(
-            "[general]\nmaster_gain_db=99\n[eq]\nband1=50\nband2=2.5\n",
-        );
+        let settings =
+            AppSettings::from_ini("[general]\nmaster_gain_db=99\n[eq]\nband1=50\nband2=2.5\n");
         assert_eq!(settings.effects.master_gain_db, 0.0);
         assert_eq!(settings.equalizer_db[0], 0.0);
         assert_eq!(settings.equalizer_db[1], 2.5);
