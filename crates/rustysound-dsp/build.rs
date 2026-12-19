@@ -29,7 +29,6 @@ fn main() {
             "/m",
             "/p:Configuration=Release",
             "/p:Platform=x64",
-            "/p:PlatformToolset=v143",
         ])
         .status()
         .expect("failed to start MSBuild for the original FxSound DSP");
