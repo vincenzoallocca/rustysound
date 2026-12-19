@@ -1,4 +1,13 @@
 fn main() {
+    if std::env::args().any(|argument| argument == "--audio-smoke-test") {
+        println!("Playing a 440 Hz WASAPI test tone for 3 seconds...");
+        match rustysound_audio::play_wasapi_test_tone(3) {
+            Ok(()) => println!("WASAPI render smoke test completed."),
+            Err(error) => eprintln!("WASAPI render smoke test failed: {error:?}"),
+        }
+        return;
+    }
+
     println!("{} — development build", rustysound_core::PROJECT_NAME);
 
     if let Some(path) = rustysound_core::SettingsStore::default_path() {
