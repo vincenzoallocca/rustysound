@@ -17,6 +17,10 @@ This branch is an active migration, not a release build.
 - Independent Rust ten-band peaking EQ and preamp processing chain, with fixed
   per-channel filter state, application-settings/preset configuration, and no
   heap allocation in its sample processing method.
+- C ABI bridge source and Windows build integration for the original upstream
+  C++ DfxDsp static library. The wrapper preserves the original 32-bit-float
+  buffer-to-short-pointer ABI adaptation and provides an opt-in DSP smoke test.
+  The bridge build and runtime behaviour still require CI and machine validation.
 - Native Win32 settings controls for toggling effects and cycling built-in
   presets; changes are persisted to the user's settings file.
 - Settings parser/store and five starter presets.
@@ -29,10 +33,10 @@ This branch is an active migration, not a release build.
   resampling, queueing, device failover and graceful restart.
 - Detection and routing through the installed FxSound virtual endpoint as the
   actual audio path.
-- FFI bridge to the original `DfxDsp` C++ engine. The Rust EQ is a separate
-  starter implementation and is not numerically equivalent to FxSound.
-- Full application controls, editable EQ/preamp controls, settings dialog,
-  system tray, notifications, hotkeys, accessibility and update workflow.
+- Live WASAPI-to-original-DfxDsp-to-WASAPI streaming. The Rust EQ remains a
+  separate starter implementation and is not numerically equivalent to FxSound.
+- Full application controls, editable EQ/preamp/effect controls, settings
+  dialog, system tray, notifications, hotkeys, accessibility and update workflow.
 - Installer/package integration and driver-presence checks.
 - Hardware-backed audio regression tests and before/after RAM/CPU results.
 
