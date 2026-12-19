@@ -9,9 +9,10 @@
 - The Visual C++ toolset version declared by the upstream DSP project (currently v145).
 
 The DSP crate's Windows build script invokes MSBuild on the upstream
-`dsp/DfxDsp.vcxproj`, then compiles the RustySound C ABI adapter and links the
-resulting static library. The original FxSound driver package is not installed,
-updated or modified by this build.
+`dsp/RustySoundDfxDsp.vcxproj`, then compiles the RustySound C ABI adapter and links the
+resulting static library. The upstream `dsp/DfxDsp.vcxproj` and original FxSound driver package remain
+unchanged; the RustySound-specific project builds the same upstream DSP sources
+plus the utility translation units needed by its standalone static library.
 
 ## Build
 
