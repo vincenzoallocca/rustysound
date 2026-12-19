@@ -6,9 +6,7 @@ fn main() {
         match store.load() {
             Ok(settings) => println!(
                 "Settings loaded: enabled={}, preset={}, preamp={:.1} dB",
-                settings.effects.enabled,
-                settings.selected_preset,
-                settings.effects.master_gain_db
+                settings.effects.enabled, settings.selected_preset, settings.effects.master_gain_db
             ),
             Err(error) => eprintln!("Could not load settings: {error}"),
         }
