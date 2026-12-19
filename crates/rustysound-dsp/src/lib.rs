@@ -38,7 +38,7 @@ impl BiquadCoefficients {
     };
 
     fn peaking_eq(sample_rate_hz: f32, frequency_hz: f32, gain_db: f32, q: f32) -> Self {
-        if gain_db.abs() < 0.0001 {
+        if gain_db.abs() < 0.0001 || frequency_hz >= sample_rate_hz * 0.49 {
             return Self::IDENTITY;
         }
 
@@ -240,6 +240,16 @@ mod tests {
             eq.process_interleaved(&mut [0.1, 0.2, 0.3]),
             Err(DspError::InvalidBufferLength)
         );
+    }
+
+    #[test]
+    fn bands_above_nyquist_are_safely_bypassed() {
+        let mut eq = GraphicEq10::new(8_000, 2).unwrap();
+        eq.set_band_gain_db(9, 12.0).unwrap();
+        let mut samples = [0.25, -0.5, 0.75, -1.0];
+        let original = samples;
+        eq.process_interleaved(&mut samples).unwrap();
+        assert_eq!(samples, original);
     }
 
     #[test]
