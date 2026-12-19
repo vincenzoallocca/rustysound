@@ -171,6 +171,7 @@ pub struct AudioDevice {
     pub name: String,
     pub direction: AudioDeviceDirection,
     pub is_default: bool,
+    pub is_fxsound_virtual_driver: bool,
     pub sample_rate_hz: u32,
     pub channels: u16,
     pub bits_per_sample: u16,
@@ -182,6 +183,13 @@ pub struct AudioDevice {
 pub enum AudioDeviceError {
     UnsupportedPlatform,
     Wasapi(String),
+}
+
+
+/// Identify the friendly-name strings published by the FxSound virtual driver.
+pub fn is_fxsound_virtual_endpoint(friendly_name: &str) -> bool {
+    let normalized = friendly_name.to_ascii_lowercase();
+    normalized.contains("fxsound audio enhancer") || normalized.contains("fxsound speakers")
 }
 
 /// Enumerate active Windows render and capture endpoints.
@@ -236,6 +244,7 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
 
             devices.push(AudioDevice {
                 is_default: default_id.as_deref() == Some(id.as_str()),
+                is_fxsound_virtual_driver: is_fxsound_virtual_endpoint(&name),
                 id,
                 name,
                 direction: app_direction,
