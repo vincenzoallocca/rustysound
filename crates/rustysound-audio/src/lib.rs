@@ -158,7 +158,6 @@ impl AudioBufferSet {
     }
 }
 
-
 /// Direction of a Windows audio endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioDeviceDirection {
@@ -190,8 +189,8 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
     use wasapi::{initialize_mta, DeviceEnumerator, Direction};
 
     initialize_mta().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
-    let enumerator = DeviceEnumerator::new()
-        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let enumerator =
+        DeviceEnumerator::new().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
     let mut devices = Vec::new();
 
     for (direction, app_direction) in [
