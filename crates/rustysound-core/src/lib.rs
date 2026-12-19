@@ -240,6 +240,24 @@ mod tests {
     }
 
     #[test]
+    fn settings_store_saves_and_loads_a_file() {
+        let path = std::env::temp_dir().join(format!(
+            "rustysound-settings-test-{}.ini",
+            std::process::id()
+        ));
+        let store = SettingsStore::new(&path);
+        let mut settings = AppSettings::default();
+        settings.effects.master_gain_db = -2.0;
+        settings.equalizer_db[3] = 4.0;
+
+        store.save(&settings).unwrap();
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded, settings);
+
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn parser_rejects_out_of_range_values() {
         let settings =
             AppSettings::from_ini("[general]\nmaster_gain_db=99\n[eq]\nband1=50\nband2=2.5\n");
