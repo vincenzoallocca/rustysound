@@ -100,3 +100,71 @@ apply the update at a known audio-thread boundary. If it does, keep the slow
 configuration read on a control thread and publish a complete immutable
 parameter snapshot. In either case, preserve the current ordering and avoid
 locks that can block the audio worker.
+
+
+## WASAPI capture/playback inspection
+
+Inspected the legacy implementation in
+`audiopassthru/src/sndDevices/sndDevicesDoCapture.cpp` and
+`sndDevicesDoPlayback.cpp`.
+
+### Capture observations
+
+- The worker polls with `Sleep(1)` while waiting for enough capture frames
+  relative to playback queue depth. This is a polling design, not an event-driven
+  WASAPI loop.
+- It queries capture and playback padding, then drains capture packets using
+  `GetNextPacketSize()`, `GetBuffer()`, and `ReleaseBuffer()`.
+- The source explicitly releases each capture packet immediately after copying
+  its samples into an internal float buffer.
+- It handles silent, data-discontinuity and timestamp-error packet flags.
+- It computes target capture quantity from available playback capacity and
+  uses half/quarter-buffer thresholds to avoid underrun.
+- It returns an internal playback buffer pointer and frame count to the caller.
+  The pointer is owned by the sound-device handle; it is not an independently
+  owned packet allocation.
+
+### Playback observations
+
+- It queries playback padding and clamps the submitted frame count to available
+  capacity.
+- For nonzero frame counts it obtains a render region with
+  `IAudioRenderClient::GetBuffer()`, copies interleaved float samples, then
+  calls `ReleaseBuffer()`.
+- The implementation uses a float pointer for the render region. The actual
+  stream format and buffer-size assumptions must be validated during device
+  initialization before a Rust FFI boundary can safely expose it.
+- Integer upsampling currently repeats each input frame. It is not a
+  high-quality sample-rate converter; preserve this behavior until compatibility
+  requirements and reference tests are agreed.
+
+### Concrete risks to address before replacing the backend
+
+1. The capture wait loop uses 1 ms sleeps and repeated padding/packet polling.
+   An event-driven WASAPI implementation may reduce wakeups, but must be
+   benchmarked for latency and glitch behavior rather than assumed better.
+2. In the capture path, the playback client's `Start()` result when resuming
+   playback is assigned but not checked at the point inspected. The
+   start/stop helper also overwrites HRESULT values and returns success without
+   checking them. Error propagation needs a dedicated fix and regression tests.
+3. The worker's stop flag is shared between threads. Its declaration and all
+   accesses must be checked for atomicity/data-race safety before porting.
+4. The internal capture/playback buffers are reused across calls. Their
+   allocation, maximum capacity and reinitialization lifecycle live elsewhere
+   in the sound-device module and remain to be audited.
+5. The code assumes float samples at the processing boundary. Validate
+   WAVEFORMATEXTENSIBLE subtype, valid bits, channel mask, frame alignment and
+   actual WASAPI mix/render formats before treating every device buffer as f32.
+
+### Rust implementation consequence
+
+The new `BufferPlan` primitive in `rustysound-audio` computes interleaved
+f32 storage sizes with checked arithmetic and validates the legacy upsample
+ratio range (1..=16). It is a control-plane planning helper: call it before
+starting audio and use its result to allocate reusable buffers. It does not
+yet implement WASAPI, allocate on the audio thread, or prove compatibility
+with every device format.
+
+Next audit: trace where the legacy sound-device buffers are allocated and
+resized, inspect initialization of capture/render clients and event flags, and
+verify the stop flag's type and synchronization.
