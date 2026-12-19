@@ -28,11 +28,7 @@ fn main() {
     );
     let status = Command::new(msbuild)
         .arg(&project)
-        .args([
-            "/m",
-            "/p:Configuration=Release",
-            "/p:Platform=x64",
-        ])
+        .args(["/m", "/p:Configuration=Release", "/p:Platform=x64"])
         .status()
         .expect("failed to start MSBuild for the original FxSound DSP");
     assert!(status.success(), "building the original FxSound DSP failed");
