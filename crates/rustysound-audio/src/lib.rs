@@ -267,9 +267,7 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
 #[cfg(windows)]
 pub fn play_wasapi_test_tone(duration_seconds: u32) -> Result<(), AudioDeviceError> {
     use std::time::{Duration, Instant};
-    use wasapi::{
-        initialize_mta, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat,
-    };
+    use wasapi::{initialize_mta, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat};
 
     if !(1..=10).contains(&duration_seconds) {
         return Err(AudioDeviceError::Wasapi(
@@ -278,8 +276,8 @@ pub fn play_wasapi_test_tone(duration_seconds: u32) -> Result<(), AudioDeviceErr
     }
 
     initialize_mta().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
-    let enumerator = DeviceEnumerator::new()
-        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let enumerator =
+        DeviceEnumerator::new().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
     let device = enumerator
         .get_default_device(Direction::Render)
         .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
