@@ -72,6 +72,48 @@ fn main() {
 
     if arguments
         .iter()
+        .any(|argument| argument == "--original-dsp-self-test")
+    {
+        #[cfg(windows)]
+        {
+            let settings = load_settings();
+            let mut processor = match rustysound_dsp::OriginalDfxDsp::new() {
+                Ok(processor) => processor,
+                Err(error) => {
+                    eprintln!("Original FxSound DSP initialization failed: {error:?}");
+                    return;
+                }
+            };
+            if let Err(error) = processor.set_signal_format(32, 2, 48_000, 32) {
+                eprintln!("Original FxSound DSP format setup failed: {error:?}");
+                return;
+            }
+            if let Err(error) = processor.configure_from_settings(&settings) {
+                eprintln!("Original FxSound DSP configuration failed: {error:?}");
+                return;
+            }
+            let mut samples = vec![0.0_f32; 48_000 * 2];
+            for (frame, pair) in samples.chunks_exact_mut(2).enumerate() {
+                let phase = 2.0 * std::f32::consts::PI * 440.0 * frame as f32 / 48_000.0;
+                pair[0] = phase.sin() * 0.1;
+                pair[1] = pair[0];
+            }
+            if let Err(error) = processor.process_in_place(&mut samples, 48_000, false) {
+                eprintln!("Original FxSound DSP processing failed: {error:?}");
+                return;
+            }
+            let peak = samples
+                .iter()
+                .fold(0.0_f32, |value, sample| value.max(sample.abs()));
+            println!("Original FxSound DSP self-test passed; peak={peak:.5}");
+        }
+        #[cfg(not(windows))]
+        eprintln!("The original FxSound DSP bridge is available only on Windows.");
+        return;
+    }
+
+    if arguments
+        .iter()
         .any(|argument| argument == "--audio-smoke-test")
     {
         println!("Playing a 440 Hz WASAPI test tone for 3 seconds...");
