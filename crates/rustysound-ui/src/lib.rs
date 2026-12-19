@@ -82,7 +82,7 @@ pub fn run_native_window(initial_settings: rustysound_core::AppSettings) -> Resu
         }
 
         let class_name = wide(OsStr::new("RustySoundNativeWindow"));
-        let title_text = SETTINGS.get().and_then(|state| state.lock().ok()).map(|settings| format!("RustySound — {} — Effects {}", settings.selected_preset, if settings.effects.enabled { "ON" } else { "OFF" })).unwrap_or_else(|| "RustySound".to_owned());
+        let title_text = SETTINGS\n            .get()\n            .and_then(|state| state.lock().ok())\n            .map(|settings| {\n                format!(\n                    "RustySound — {} — Effects {}",\n                    settings.selected_preset,\n                    if settings.effects.enabled { "ON" } else { "OFF" }\n                )\n            })\n            .unwrap_or_else(|| "RustySound".to_owned());
         let title = wide(OsStr::new(&title_text));
         let heading = wide(OsStr::new("RustySound"));
         let subtitle = wide(OsStr::new("Native Windows interface — development build"));
