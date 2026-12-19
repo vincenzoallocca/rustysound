@@ -159,6 +159,7 @@ impl GraphicEq10 {
 /// Minimal processor chain: preamp followed by the ten-band equalizer.
 #[derive(Debug, Clone)]
 pub struct DspProcessor {
+    enabled: bool,
     preamp_gain: f32,
     equalizer: GraphicEq10,
 }
@@ -166,9 +167,30 @@ pub struct DspProcessor {
 impl DspProcessor {
     pub fn new(sample_rate_hz: u32, channels: usize) -> Result<Self, DspError> {
         Ok(Self {
+            enabled: true,
             preamp_gain: 1.0,
             equalizer: GraphicEq10::new(sample_rate_hz, channels)?,
         })
+    }
+
+    /// Apply the persisted application configuration before the audio worker starts.
+    /// Coefficients and validation are performed here, never in the sample callback.
+    pub fn configure(&mut self, settings: &rustysound_core::AppSettings) -> Result<(), DspError> {
+        if !settings.effects.master_gain_db.is_finite()
+            || !(-24.0..=12.0).contains(&settings.effects.master_gain_db)
+        {
+            return Err(DspError::InvalidGain);
+        }
+        self.set_preamp_db(settings.effects.master_gain_db)?;
+        for (band, gain_db) in settings.equalizer_db.iter().copied().enumerate() {
+            self.equalizer.set_band_gain_db(band, gain_db)?;
+        }
+        self.enabled = settings.effects.enabled;
+        Ok(())
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
     }
 
     pub fn set_preamp_db(&mut self, gain_db: f32) -> Result<(), DspError> {
@@ -184,6 +206,9 @@ impl DspProcessor {
     }
 
     pub fn process_interleaved(&mut self, samples: &mut [f32]) -> Result<(), DspError> {
+        if !self.enabled {
+            return Ok(());
+        }
         for sample in samples.iter_mut() {
             *sample *= self.preamp_gain;
         }
@@ -249,6 +274,30 @@ mod tests {
         let mut samples = [0.25, -0.5, 0.75, -1.0];
         let original = samples;
         eq.process_interleaved(&mut samples).unwrap();
+        assert_eq!(samples, original);
+    }
+
+    #[test]
+    fn application_settings_configure_the_dsp_chain() {
+        let mut settings = rustysound_core::AppSettings::default();
+        assert!(settings.apply_preset("Vocal"));
+        let mut dsp = DspProcessor::new(48_000, 2).unwrap();
+        dsp.configure(&settings).unwrap();
+        assert!(dsp.is_enabled());
+        assert_eq!(dsp.equalizer_mut().band_gains_db(), &settings.equalizer_db);
+    }
+
+    #[test]
+    fn disabled_effects_leave_samples_untouched() {
+        let mut settings = rustysound_core::AppSettings::default();
+        settings.effects.enabled = false;
+        settings.effects.master_gain_db = 6.0;
+        settings.equalizer_db[0] = 8.0;
+        let mut dsp = DspProcessor::new(48_000, 2).unwrap();
+        dsp.configure(&settings).unwrap();
+        let mut samples = [0.25, -0.5, 0.75, -1.0];
+        let original = samples;
+        dsp.process_interleaved(&mut samples).unwrap();
         assert_eq!(samples, original);
     }
 
