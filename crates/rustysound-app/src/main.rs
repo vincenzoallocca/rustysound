@@ -33,8 +33,13 @@ fn main() {
                     rustysound_audio::AudioDeviceDirection::Capture => "capture",
                 };
                 let default_marker = if device.is_default { " (default)" } else { "" };
+                let driver_marker = if device.is_fxsound_virtual_driver {
+                    " (FxSound virtual driver)"
+                } else {
+                    ""
+                };
                 println!(
-                    "  [{direction}] {}{default_marker} — {} Hz, {} ch, {} bit {}, block-align {} B",
+                    "  [{direction}] {}{default_marker}{driver_marker} — {} Hz, {} ch, {} bit {}, block-align {} B",
                     device.name,
                     device.sample_rate_hz,
                     device.channels,
