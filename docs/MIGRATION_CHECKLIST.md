@@ -16,6 +16,8 @@
 
 ## Rust implementation gates
 
+- [x] Audio buffer planning and the three legacy application-buffer ownership slots have a platform-independent Rust primitive.
+- [x] Audio worker stop signaling has an atomic Release/Acquire primitive and cross-thread unit test.
 - [ ] Each subsystem has a documented interface and ownership model.
 - [ ] Driver protocol is documented from source before integration.
 - [ ] Audio callback has bounded execution and no allocation/blocking.
@@ -26,4 +28,4 @@
 
 ## Current phase
 
-M0 source audit is in progress. The workspace scaffold is not a functioning replacement application. Do not install it or use it as the system audio path.
+M0 source audit is in progress; the audio crate contains only platform-independent planning, buffer ownership and stop-signal primitives. No WASAPI/driver connection or DSP bridge exists yet. The workspace is not a functioning replacement application. Do not install it or use it as the system audio path.
