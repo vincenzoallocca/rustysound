@@ -18,7 +18,10 @@ fn main() {
         .nth(2)
         .expect("DSP crate must remain under crates/")
         .to_path_buf();
-    let project = repository_root.join("dsp").join("DfxDsp.vcxproj");
+    let dsp_root = repository_root.join("dsp");
+    let project = dsp_root.join("DfxDsp.vcxproj");
+    emit_changed_files(&dsp_root);
+    emit_changed_files(&repository_root.join("audiopassthru").join("include"));
 
     let msbuild = find_msbuild().expect(
         "FxSound DSP requires Visual Studio MSBuild. Install Visual Studio Build Tools with the C++ workload.",
@@ -92,4 +95,18 @@ fn find_msbuild() -> Option<PathBuf> {
     }
 
     Some(PathBuf::from("msbuild.exe"))
+}
+
+fn emit_changed_files(path: &std::path::Path) {
+    println!("cargo:rerun-if-changed={}", path.display());
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            let child = entry.path();
+            if child.is_dir() {
+                emit_changed_files(&child);
+            } else {
+                println!("cargo:rerun-if-changed={}", child.display());
+            }
+        }
+    }
 }
