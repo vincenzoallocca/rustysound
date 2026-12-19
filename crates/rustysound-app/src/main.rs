@@ -40,7 +40,7 @@ fn print_audio_devices() -> Result<(), rustysound_audio::AudioDeviceError> {
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
 
-    if arguments.iter().any(|argument| argument == "--dsp-self-test") {
+    if arguments\n        .iter()\n        .any(|argument| argument == "--dsp-self-test")\n    {
         let settings = load_settings();
         let mut processor =
             rustysound_dsp::DspProcessor::new(48_000, 2).expect("valid test format");
@@ -67,7 +67,7 @@ fn main() {
         return;
     }
 
-    if arguments.iter().any(|argument| argument == "--audio-smoke-test") {
+    if arguments\n        .iter()\n        .any(|argument| argument == "--audio-smoke-test")\n    {
         println!("Playing a 440 Hz WASAPI test tone for 3 seconds...");
         match rustysound_audio::play_wasapi_test_tone(3) {
             Ok(()) => println!("WASAPI render smoke test completed."),
