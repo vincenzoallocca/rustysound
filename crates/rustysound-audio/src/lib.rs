@@ -8,7 +8,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const BACKEND_STATUS: &str =
-    "migration scaffold; safe buffer/lifecycle primitives implemented; WASAPI integration pending";
+    "WASAPI endpoint enumeration and mix-format inspection implemented; live stream and driver bridge pending";
 
 /// Fixed-size audio format description suitable for passing across the
 /// application/audio boundary without heap allocation.
