@@ -84,6 +84,15 @@ release gate is measured improvement with no audio stability regression.
 
 ## Current status
 
-The Rust workspace is an initial scaffold only. It is not yet connected to the
-existing driver, it does not yet replace the JUCE application, and it has not
-been built or benchmarked on Windows. The original source remains intact.
+The Rust workspace and CI scaffold are present. The audio crate now has
+platform-independent checked buffer sizing, a fallible owner for the three
+reusable application-side float buffers, and an atomic worker-stop signal with
+a cross-thread test. The source audit has traced the legacy stop-flag accesses
+and buffer ownership paths.
+
+These primitives are not yet connected to WASAPI, the FxSound driver, or the
+DSP. The application entry point remains intentionally inert; there is no
+usable RustySound audio path or native GUI yet. Windows CI is the validation
+gate for every commit, but passing workspace checks does not imply live audio
+compatibility or a RAM improvement. The original source and driver remain
+untouched.
