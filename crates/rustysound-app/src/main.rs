@@ -1,4 +1,21 @@
 fn main() {
+    if std::env::args().any(|argument| argument == "--dsp-self-test") {
+        let mut settings = rustysound_core::AppSettings::default();
+        settings.apply_preset("Vocal");
+        let mut processor = rustysound_dsp::DspProcessor::new(48_000, 2).expect("valid test format");
+        processor.configure(&settings).expect("valid built-in preset");
+        let mut samples = vec![0.0_f32; 48_000 * 2];
+        for (frame, pair) in samples.chunks_exact_mut(2).enumerate() {
+            let phase = 2.0 * std::f32::consts::PI * 440.0 * frame as f32 / 48_000.0;
+            pair[0] = phase.sin() * 0.1;
+            pair[1] = pair[0];
+        }
+        processor.process_interleaved(&mut samples).expect("aligned stereo samples");
+        let peak = samples.iter().fold(0.0_f32, |value, sample| value.max(sample.abs()));
+        println!("DSP self-test passed: preset={}, enabled={}, peak={peak:.5}", settings.selected_preset, processor.is_enabled());
+        return;
+    }
+
     if std::env::args().any(|argument| argument == "--audio-smoke-test") {
         println!("Playing a 440 Hz WASAPI test tone for 3 seconds...");
         match rustysound_audio::play_wasapi_test_tone(3) {
