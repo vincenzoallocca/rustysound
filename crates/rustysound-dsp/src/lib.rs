@@ -231,9 +231,15 @@ mod tests {
 
     #[test]
     fn rejects_invalid_channel_count_and_buffer_alignment() {
-        assert_eq!(GraphicEq10::new(48_000, 0).err(), Some(DspError::InvalidChannelCount));
+        assert_eq!(
+            GraphicEq10::new(48_000, 0).err(),
+            Some(DspError::InvalidChannelCount)
+        );
         let mut eq = GraphicEq10::new(48_000, 2).unwrap();
-        assert_eq!(eq.process_interleaved(&mut [0.1, 0.2, 0.3]), Err(DspError::InvalidBufferLength));
+        assert_eq!(
+            eq.process_interleaved(&mut [0.1, 0.2, 0.3]),
+            Err(DspError::InvalidBufferLength)
+        );
     }
 
     #[test]
