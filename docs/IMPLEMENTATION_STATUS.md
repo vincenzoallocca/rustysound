@@ -18,7 +18,9 @@ This branch is an active migration, not a release build.
   per-channel filter state, application-settings/preset configuration, and no
   heap allocation in its sample processing method.
 - C ABI bridge source and Windows build integration for the original upstream
-  C++ DfxDsp static library. The wrapper preserves the original 32-bit-float
+  C++ DfxDsp static library. A RustySound-specific MSBuild project includes the
+  required upstream utility translation units; the original FxSound project
+  file and driver package are left unchanged. The wrapper preserves the original 32-bit-float
   buffer-to-short-pointer ABI adaptation and provides an opt-in DSP smoke test.
   The bridge build and runtime behaviour still require CI and machine validation.
 - Native Win32 settings controls for toggling effects and cycling built-in
