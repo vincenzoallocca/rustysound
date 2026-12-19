@@ -1,11 +1,197 @@
-//! DSP migration target.
+//! Real-time-safe Rust DSP building blocks.
 //!
-//! Do not replace the reference C/C++ DSP until numerical equivalence tests
-//! and real-time safety checks exist. The initial Rust implementation will
-//! use fixed-size state and caller-owned buffers.
+//! This is an independently implemented starter chain, not a port or
+//! numerically equivalent replacement for FxSound's proprietary/reference
+//! processing graph. All coefficient calculation happens on configuration
+//! calls; process_interleaved performs no heap allocation.
+
+pub const EQ_BAND_FREQUENCIES_HZ: [f32; 10] = [
+    31.25, 62.5, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0,
+];
+pub const MAX_CHANNELS: usize = 8;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DspError {
+    InvalidSampleRate,
+    InvalidChannelCount,
+    InvalidBand,
+    InvalidGain,
+    InvalidBufferLength,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BiquadCoefficients {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+}
+
+impl BiquadCoefficients {
+    const IDENTITY: Self = Self {
+        b0: 1.0,
+        b1: 0.0,
+        b2: 0.0,
+        a1: 0.0,
+        a2: 0.0,
+    };
+
+    fn peaking_eq(sample_rate_hz: f32, frequency_hz: f32, gain_db: f32, q: f32) -> Self {
+        if gain_db.abs() < 0.0001 {
+            return Self::IDENTITY;
+        }
+
+        let a = 10.0_f32.powf(gain_db / 40.0);
+        let omega = 2.0 * std::f32::consts::PI * frequency_hz / sample_rate_hz;
+        let alpha = omega.sin() / (2.0 * q);
+        let cos = omega.cos();
+        let a0 = 1.0 + alpha / a;
+
+        Self {
+            b0: (1.0 + alpha * a) / a0,
+            b1: (-2.0 * cos) / a0,
+            b2: (1.0 - alpha * a) / a0,
+            a1: (-2.0 * cos) / a0,
+            a2: (1.0 - alpha / a) / a0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct BiquadState {
+    z1: f32,
+    z2: f32,
+}
+
+impl BiquadState {
+    #[inline]
+    fn process(&mut self, input: f32, coefficients: BiquadCoefficients) -> f32 {
+        let output = coefficients.b0 * input + self.z1;
+        self.z1 = coefficients.b1 * input - coefficients.a1 * output + self.z2;
+        self.z2 = coefficients.b2 * input - coefficients.a2 * output;
+        output
+    }
+}
+
+/// Ten-band peaking equalizer with fixed state for up to eight channels.
+#[derive(Debug, Clone)]
+pub struct GraphicEq10 {
+    sample_rate_hz: f32,
+    channels: usize,
+    gains_db: [f32; 10],
+    coefficients: [BiquadCoefficients; 10],
+    states: [[BiquadState; MAX_CHANNELS]; 10],
+}
+
+impl GraphicEq10 {
+    pub fn new(sample_rate_hz: u32, channels: usize) -> Result<Self, DspError> {
+        if sample_rate_hz < 8_000 {
+            return Err(DspError::InvalidSampleRate);
+        }
+        if channels == 0 || channels > MAX_CHANNELS {
+            return Err(DspError::InvalidChannelCount);
+        }
+
+        let mut eq = Self {
+            sample_rate_hz: sample_rate_hz as f32,
+            channels,
+            gains_db: [0.0; 10],
+            coefficients: [BiquadCoefficients::IDENTITY; 10],
+            states: [[BiquadState::default(); MAX_CHANNELS]; 10],
+        };
+        eq.rebuild_coefficients();
+        Ok(eq)
+    }
+
+    pub fn set_band_gain_db(&mut self, band: usize, gain_db: f32) -> Result<(), DspError> {
+        if band >= EQ_BAND_FREQUENCIES_HZ.len() {
+            return Err(DspError::InvalidBand);
+        }
+        if !gain_db.is_finite() || !(-12.0..=12.0).contains(&gain_db) {
+            return Err(DspError::InvalidGain);
+        }
+        self.gains_db[band] = gain_db;
+        self.coefficients[band] = BiquadCoefficients::peaking_eq(
+            self.sample_rate_hz,
+            EQ_BAND_FREQUENCIES_HZ[band],
+            gain_db,
+            1.0,
+        );
+        self.states[band] = [BiquadState::default(); MAX_CHANNELS];
+        Ok(())
+    }
+
+    pub fn band_gains_db(&self) -> &[f32; 10] {
+        &self.gains_db
+    }
+
+    /// Process interleaved f32 samples in place, without allocating.
+    pub fn process_interleaved(&mut self, samples: &mut [f32]) -> Result<(), DspError> {
+        if samples.len() % self.channels != 0 {
+            return Err(DspError::InvalidBufferLength);
+        }
+
+        for frame in samples.chunks_exact_mut(self.channels) {
+            for (channel, sample) in frame.iter_mut().enumerate() {
+                let mut value = *sample;
+                for band in 0..EQ_BAND_FREQUENCIES_HZ.len() {
+                    value = self.states[band][channel].process(value, self.coefficients[band]);
+                }
+                *sample = value;
+            }
+        }
+        Ok(())
+    }
+
+    fn rebuild_coefficients(&mut self) {
+        for band in 0..EQ_BAND_FREQUENCIES_HZ.len() {
+            self.coefficients[band] = BiquadCoefficients::peaking_eq(
+                self.sample_rate_hz,
+                EQ_BAND_FREQUENCIES_HZ[band],
+                self.gains_db[band],
+                1.0,
+            );
+        }
+    }
+}
+
+/// Minimal processor chain: preamp followed by the ten-band equalizer.
+#[derive(Debug, Clone)]
+pub struct DspProcessor {
+    preamp_gain: f32,
+    equalizer: GraphicEq10,
+}
+
+impl DspProcessor {
+    pub fn new(sample_rate_hz: u32, channels: usize) -> Result<Self, DspError> {
+        Ok(Self {
+            preamp_gain: 1.0,
+            equalizer: GraphicEq10::new(sample_rate_hz, channels)?,
+        })
+    }
+
+    pub fn set_preamp_db(&mut self, gain_db: f32) -> Result<(), DspError> {
+        if !gain_db.is_finite() || !(-24.0..=12.0).contains(&gain_db) {
+            return Err(DspError::InvalidGain);
+        }
+        self.preamp_gain = 10.0_f32.powf(gain_db / 20.0);
+        Ok(())
+    }
+
+    pub fn equalizer_mut(&mut self) -> &mut GraphicEq10 {
+        &mut self.equalizer
+    }
+
+    pub fn process_interleaved(&mut self, samples: &mut [f32]) -> Result<(), DspError> {
+        for sample in samples.iter_mut() {
+            *sample *= self.preamp_gain;
+        }
+        self.equalizer.process_interleaved(samples)
+    }
+}
 
 /// Applies a linear gain to a caller-owned mono/stereo sample slice.
-/// This tiny primitive is not a replacement for FxSound's DSP engine.
 pub fn apply_gain(samples: &mut [f32], gain: f32) {
     for sample in samples {
         *sample *= gain;
@@ -21,5 +207,42 @@ mod tests {
         let mut samples = [0.25, -0.5, 1.0];
         apply_gain(&mut samples, 2.0);
         assert_eq!(samples, [0.5, -1.0, 2.0]);
+    }
+
+    #[test]
+    fn neutral_equalizer_is_transparent() {
+        let mut eq = GraphicEq10::new(48_000, 2).unwrap();
+        let mut samples = [0.25, -0.5, 0.75, -1.0];
+        let original = samples;
+        eq.process_interleaved(&mut samples).unwrap();
+        for (actual, expected) in samples.iter().zip(original) {
+            assert!((actual - expected).abs() < 1.0e-6);
+        }
+    }
+
+    #[test]
+    fn equalizer_changes_signal_when_band_is_boosted() {
+        let mut eq = GraphicEq10::new(48_000, 2).unwrap();
+        eq.set_band_gain_db(5, 6.0).unwrap();
+        let mut samples = [0.5; 512];
+        eq.process_interleaved(&mut samples).unwrap();
+        assert!(samples.iter().any(|sample| (*sample - 0.5).abs() > 1.0e-4));
+    }
+
+    #[test]
+    fn rejects_invalid_channel_count_and_buffer_alignment() {
+        assert_eq!(GraphicEq10::new(48_000, 0).err(), Some(DspError::InvalidChannelCount));
+        let mut eq = GraphicEq10::new(48_000, 2).unwrap();
+        assert_eq!(eq.process_interleaved(&mut [0.1, 0.2, 0.3]), Err(DspError::InvalidBufferLength));
+    }
+
+    #[test]
+    fn preamp_and_eq_processor_is_configurable() {
+        let mut dsp = DspProcessor::new(48_000, 2).unwrap();
+        dsp.set_preamp_db(-3.0).unwrap();
+        dsp.equalizer_mut().set_band_gain_db(2, 3.0).unwrap();
+        let mut samples = [0.25, -0.25, 0.5, -0.5];
+        dsp.process_interleaved(&mut samples).unwrap();
+        assert!(samples.iter().all(|sample| sample.is_finite()));
     }
 }
