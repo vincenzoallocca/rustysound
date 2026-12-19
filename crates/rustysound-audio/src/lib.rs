@@ -171,6 +171,11 @@ pub struct AudioDevice {
     pub name: String,
     pub direction: AudioDeviceDirection,
     pub is_default: bool,
+    pub sample_rate_hz: u32,
+    pub channels: u16,
+    pub bits_per_sample: u16,
+    pub block_align_bytes: u32,
+    pub sample_type: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,12 +223,27 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
             let name = device
                 .get_friendlyname()
                 .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+            let audio_client = device
+                .get_iaudioclient()
+                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+            let mix_format = audio_client
+                .get_mixformat()
+                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+            let sample_type = mix_format
+                .get_subformat()
+                .map(|sample_type| format!("{sample_type:?}"))
+                .unwrap_or_else(|_| "Unknown".to_owned());
 
             devices.push(AudioDevice {
                 is_default: default_id.as_deref() == Some(id.as_str()),
                 id,
                 name,
                 direction: app_direction,
+                sample_rate_hz: mix_format.get_samplespersec(),
+                channels: mix_format.get_nchannels(),
+                bits_per_sample: mix_format.get_bitspersample(),
+                block_align_bytes: mix_format.get_blockalign(),
+                sample_type,
             });
         }
     }
