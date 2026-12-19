@@ -84,7 +84,7 @@ fn main() {
                     return;
                 }
             };
-            if let Err(error) = processor.set_signal_format(32, 2, 48_000, 32) {
+            if let Err(error) = processor.set_signal_format_with_retry(32, 2, 48_000, 32, 3) {
                 eprintln!("Original FxSound DSP format setup failed: {error:?}");
                 return;
             }
