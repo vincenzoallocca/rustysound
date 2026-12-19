@@ -16,9 +16,7 @@ pub struct AudioFormat {
 
 impl AudioFormat {
     pub const fn is_valid(self) -> bool {
-        self.sample_rate_hz > 0
-            && self.channels > 0
-            && self.frames_per_buffer > 0
+        self.sample_rate_hz > 0 && self.channels > 0 && self.frames_per_buffer > 0
     }
 }
 
@@ -28,10 +26,12 @@ mod tests {
 
     #[test]
     fn rejects_zero_sized_formats() {
-        assert!(!AudioFormat {
+        let format = AudioFormat {
             sample_rate_hz: 48_000,
             channels: 2,
             frames_per_buffer: 0,
-        }.is_valid());
+        };
+
+        assert!(!format.is_valid());
     }
 }
