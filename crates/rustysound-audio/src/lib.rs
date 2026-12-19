@@ -191,7 +191,9 @@ struct WasapiComApartmentGuard;
 #[cfg(windows)]
 impl Drop for WasapiComApartmentGuard {
     fn drop(&mut self) {
-        wasapi::deinitialize();
+        // SAFETY: this guard is created only after successful COM initialization,
+        // and it is dropped after all WASAPI interfaces owned by the caller.
+        unsafe { wasapi::deinitialize() };
     }
 }
 
@@ -295,7 +297,10 @@ pub fn play_wasapi_test_tone(duration_seconds: u32) -> Result<(), AudioDeviceErr
         ));
     }
 
-    initialize_mta().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    initialize_mta()
+        .ok()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let _com_apartment = WasapiComApartmentGuard;
     let enumerator =
         DeviceEnumerator::new().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
     let device = enumerator
@@ -318,7 +323,7 @@ pub fn play_wasapi_test_tone(duration_seconds: u32) -> Result<(), AudioDeviceErr
     let desired_format = WaveFormat::new(
         32,
         32,
-        &SampleType::Float,
+        SampleType::Float,
         sample_rate as usize,
         channels,
         None,
