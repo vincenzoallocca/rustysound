@@ -94,8 +94,8 @@ pub fn run_native_window(initial_settings: rustysound_core::AppSettings) -> Resu
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DispatchMessageW, GetMessageW, RegisterClassW, ShowWindow,
-        TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WNDCLASSW,
-        WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WNDCLASSW, WS_CHILD,
+        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
     let _ = SETTINGS.set(Mutex::new(initial_settings));
@@ -160,13 +160,7 @@ pub fn run_native_window(initial_settings: rustysound_core::AppSettings) -> Resu
 
         let static_class = wide("STATIC");
         let labels = [
-            (
-                wide("RustySound"),
-                28,
-                24,
-                620,
-                42,
-            ),
+            (wide("RustySound"), 28, 24, 620, 42),
             (
                 wide("Native Windows interface — development build"),
                 28,
