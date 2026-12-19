@@ -168,3 +168,59 @@ with every device format.
 Next audit: trace where the legacy sound-device buffers are allocated and
 resized, inspect initialization of capture/render clients and event flags, and
 verify the stop flag's type and synchronization.
+
+
+## Buffer ownership, allocation and stop synchronization
+
+Further inspection of `sndDevicesReInit.cpp`, `sndDevicesInit.cpp`,
+`sndDevicesSetupDevices.cpp` and `sndDevices.h` establishes:
+
+- The sound-device handle owns three reusable float buffers:
+  capture, playback and file-playback. Their pointers and allocation sizes are
+  stored directly in the handle.
+- Reinitialization computes capture/playback sample capacities from sample
+  rate, channel count and configured buffer duration, then allocates with
+  `calloc`. If the required size changes, the old allocation is freed and
+  replaced. This work belongs to device reinitialization, not the steady-state
+  packet loop.
+- The capture allocation may use the playback channel count when upsampling
+  and playback has more channels, because the legacy playback routine copies
+  channel-corrected data back into the capture buffer before repeating frames.
+- Shutdown frees all three buffers. Correct Rust ownership therefore needs a
+  device-session lifetime that outlives the worker and is dropped only after
+  the worker has fully stopped.
+- The stop member is declared as a plain C++ `int` in the shared handle and
+  is written by device/reinitialization paths while read by the audio loop.
+  From these declarations alone, there is no visible atomic or lock protecting
+  it. This is a potential data race in the legacy implementation; confirm all
+  access sites and compiler/platform assumptions before designing the Rust
+  equivalent. Rust must use explicit synchronization (for example an atomic
+  stop flag with documented ordering), not mirror the plain integer.
+- Capture and render clients are initialized in shared mode. Capture uses
+  loopback flags, `GetMixFormat`, `Initialize`, `GetBufferSize` and
+  `GetService(IAudioCaptureClient)`. Playback similarly queries the mix
+  format, checks support / closest match for some devices, initializes the
+  client, obtains buffer size and gets `IAudioRenderClient`.
+- The setup path allocates COM-owned format structures through WASAPI and
+  releases them with `CoTaskMemFree`. These allocations happen during setup,
+  not per audio packet.
+- The inspected setup code uses polling rather than registering an event
+  handle for the capture/render clients. Event-driven mode remains a possible
+  redesign, not a proven optimization until measured for CPU, latency and
+  glitch rate.
+
+### Revised Rust ownership rules
+
+1. A device session owns the capture/render clients and all preallocated
+   application buffers.
+2. The worker borrows that session for its full lifetime; the session cannot
+   be dropped or reinitialized while the worker is running.
+3. Reconfiguration first requests stop, waits for confirmed worker exit, then
+   releases COM interfaces and resizes buffers.
+4. Stop signaling is atomic or otherwise synchronized and has a documented
+   memory-ordering contract.
+5. Audio packet processing performs no heap allocation. Buffer planning and
+   allocation happen before the worker starts.
+6. COM format pointers returned by WASAPI are wrapped in RAII owners and
+   released with the matching COM allocator; they must never be passed to
+   Rust's global allocator.
