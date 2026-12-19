@@ -307,6 +307,38 @@ mod original_dfx {
             Ok(())
         }
 
+        /// Retry the upstream format negotiation. The original FxSound
+        /// passthrough explicitly tolerates an initial non-zero result and
+        /// retries on subsequent audio packets.
+        pub fn set_signal_format_with_retry(
+            &mut self,
+            bits_per_sample: u16,
+            channels: u16,
+            sample_rate_hz: u32,
+            valid_bits: u16,
+            attempts: usize,
+        ) -> Result<(), OriginalDfxError> {
+            if attempts == 0 {
+                return Err(OriginalDfxError::InvalidSignalFormat);
+            }
+            let mut last_error = None;
+            for _ in 0..attempts {
+                match self.set_signal_format(
+                    bits_per_sample,
+                    channels,
+                    sample_rate_hz,
+                    valid_bits,
+                ) {
+                    Ok(()) => return Ok(()),
+                    Err(error @ OriginalDfxError::ProcessingFailed(_)) => {
+                        last_error = Some(error);
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            Err(last_error.unwrap_or(OriginalDfxError::InvalidSignalFormat))
+        }
+
         pub fn configure_from_settings(
             &mut self,
             settings: &rustysound_core::AppSettings,
