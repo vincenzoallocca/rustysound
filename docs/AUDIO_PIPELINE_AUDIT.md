@@ -224,3 +224,47 @@ Further inspection of `sndDevicesReInit.cpp`, `sndDevicesInit.cpp`,
 6. COM format pointers returned by WASAPI are wrapped in RAII owners and
    released with the matching COM allocator; they must never be passed to
    Rust's global allocator.
+
+
+## Stop-flag access trace (source-level)
+
+The repository-wide tree was used to identify the relevant device implementation
+files, then the following direct access sites were inspected:
+
+| File | Access | Context |
+| --- | --- | --- |
+| `sndDevices.h` | declaration | Plain `int` member in the shared device handle |
+| `sndDevicesDoCapture.cpp` | read | Audio worker loop checks for value 1 |
+| `sndDevicesDoCapture.cpp` | write | Capture start clears it; capture stop sets it |
+| `sndDevicesReInit.cpp` | writes | Initialization clears it; device-change/reinit paths set it |
+| `sndDevicesInit.cpp` | write | Shutdown requests the recording thread to exit |
+| `sndDevicesDeviceCallbacks.cpp` | writes | Device add/remove/state callbacks request worker exit |
+
+The source-level search found no atomic declaration or lock at these sites.
+The worker reads the member while several control/device-notification paths
+write it, so this is a concrete unsynchronized cross-thread access in the
+legacy source and a C++ data-race risk. This is not a runtime race-detector
+result. A complete concurrency proof still requires tracing the lifetime and
+serialization of the shared handle and every callback.
+
+The Rust `WorkerStopSignal` now models this specific communication with an
+`AtomicBool`: the requesting side stores with Release ordering and the worker
+loads with Acquire ordering. Reset is explicitly restricted to the interval
+after the old worker has joined. This primitive is not yet wired to WASAPI or
+the legacy C++ worker.
+
+## First owned Rust buffer set
+
+The audio crate now includes `AudioBufferSet`, owning reusable capture,
+playback and file-playback `Vec<f32>` buffers. It allocates them through
+fallible reservation before worker startup and exposes slices rather than
+resizable vectors. The constructor validates the public `BufferPlan` fields
+with checked arithmetic before allocating.
+
+This gives the migration a testable ownership primitive matching the three
+application-side buffers observed in the legacy sound-device handle. It does
+not yet prove that the legacy three buffers always have identical capacities;
+the eventual WASAPI session must derive each capacity from the validated
+capture/render formats and actual queue requirements. No allocation-free
+real-time claim is made for a live audio path until the worker is implemented
+and instrumented.
