@@ -216,7 +216,6 @@ impl DspProcessor {
     }
 }
 
-
 #[cfg(windows)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OriginalDfxError {
@@ -362,7 +361,10 @@ mod original_dfx {
                 .ok_or(OriginalDfxError::InvalidBufferLength)?;
             let frame_count =
                 i32::try_from(sample_frames).map_err(|_| OriginalDfxError::InvalidBufferLength)?;
-            if self.channels == 0 || input.len() != expected_samples || output.len() != expected_samples {
+            if self.channels == 0
+                || input.len() != expected_samples
+                || output.len() != expected_samples
+            {
                 return Err(OriginalDfxError::InvalidBufferLength);
             }
 
@@ -385,7 +387,11 @@ mod original_dfx {
             unsafe { rustysound_dfx_power_on(self.instance.as_ptr(), i32::from(enabled)) };
         }
 
-        pub fn set_effect_value(&mut self, effect: usize, value: f32) -> Result<(), OriginalDfxError> {
+        pub fn set_effect_value(
+            &mut self,
+            effect: usize,
+            value: f32,
+        ) -> Result<(), OriginalDfxError> {
             if effect >= 5 {
                 return Err(OriginalDfxError::InvalidEffect);
             }
@@ -417,9 +423,7 @@ mod original_dfx {
             if !gain_db.is_finite() || !(-12.0..=12.0).contains(&gain_db) {
                 return Err(OriginalDfxError::InvalidGain);
             }
-            unsafe {
-                rustysound_dfx_set_eq_band(self.instance.as_ptr(), band as i32, gain_db)
-            };
+            unsafe { rustysound_dfx_set_eq_band(self.instance.as_ptr(), band as i32, gain_db) };
             Ok(())
         }
     }
