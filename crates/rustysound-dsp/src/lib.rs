@@ -291,6 +291,7 @@ mod original_dfx {
             {
                 return Err(OriginalDfxError::InvalidSignalFormat);
             }
+            self.channels = usize::from(channels);
             let result = unsafe {
                 rustysound_dfx_set_signal_format(
                     self.instance.as_ptr(),
@@ -303,7 +304,6 @@ mod original_dfx {
             if result != 0 {
                 return Err(OriginalDfxError::ProcessingFailed(result));
             }
-            self.channels = usize::from(channels);
             Ok(())
         }
 
