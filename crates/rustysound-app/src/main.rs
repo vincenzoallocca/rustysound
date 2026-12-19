@@ -1,9 +1,39 @@
 fn main() {
-    // Startup orchestration will be added after the Win32 and audio lifecycle
-    // contracts are defined. Keep this entry point intentionally side-effect free.
-    let _ = (
-        rustysound_core::PROJECT_NAME,
-        rustysound_audio::BACKEND_STATUS,
-        rustysound_ui::UI_BACKEND,
-    );
+    println!("{} — development build", rustysound_core::PROJECT_NAME);
+
+    if let Some(path) = rustysound_core::SettingsStore::default_path() {
+        let store = rustysound_core::SettingsStore::new(path);
+        match store.load() {
+            Ok(settings) => println!(
+                "Settings loaded: enabled={}, preset={}, preamp={:.1} dB",
+                settings.effects.enabled,
+                settings.selected_preset,
+                settings.effects.master_gain_db
+            ),
+            Err(error) => eprintln!("Could not load settings: {error}"),
+        }
+    }
+
+    // WASAPI/COM objects are thread-affine. Enumerate on a dedicated MTA
+    // control thread and never on the future real-time audio worker.
+    let enumeration = std::thread::spawn(rustysound_audio::enumerate_audio_devices);
+    match enumeration.join() {
+        Ok(Ok(devices)) => {
+            println!("WASAPI endpoints: {}", devices.len());
+            for device in devices {
+                let direction = match device.direction {
+                    rustysound_audio::AudioDeviceDirection::Render => "render",
+                    rustysound_audio::AudioDeviceDirection::Capture => "capture",
+                };
+                let default_marker = if device.is_default { " (default)" } else { "" };
+                println!("  [{direction}] {}{default_marker}", device.name);
+            }
+        }
+        Ok(Err(error)) => eprintln!("WASAPI enumeration unavailable: {error:?}"),
+        Err(_) => eprintln!("WASAPI enumeration worker panicked"),
+    }
+
+    if let Err(error) = rustysound_ui::run_native_window() {
+        eprintln!("Could not start native UI: {error}");
+    }
 }
