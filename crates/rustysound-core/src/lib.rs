@@ -91,10 +91,7 @@ impl AppSettings {
             "[general]\nenabled={}\nmaster_gain_db={}\nselected_preset={}\n\n[eq]\n",
             self.effects.enabled,
             self.effects.master_gain_db,
-            self.selected_preset
-                .replace('\n', "")
-                .replace('\r', "")
-                .replace('=', "")
+            self.selected_preset.replace(['\n', '\r', '='], "")
         );
         for (index, gain) in self.equalizer_db.iter().enumerate() {
             output.push_str(&format!("band{}={}\n", index + 1, gain));
