@@ -308,6 +308,48 @@ mod original_dfx {
             Ok(())
         }
 
+        pub fn configure_from_settings(
+            &mut self,
+            settings: &rustysound_core::AppSettings,
+        ) -> Result<(), OriginalDfxError> {
+            self.set_power_on(settings.effects.enabled);
+            self.set_master_gain_db(settings.effects.master_gain_db)?;
+            for (band, gain_db) in settings.equalizer_db.iter().copied().enumerate() {
+                self.set_eq_band_gain_db(band, gain_db)?;
+            }
+            Ok(())
+        }
+
+        pub fn process_in_place(
+            &mut self,
+            samples: &mut [f32],
+            sample_frames: usize,
+            check_duplicate_buffers: bool,
+        ) -> Result<(), OriginalDfxError> {
+            let expected_samples = sample_frames
+                .checked_mul(self.channels)
+                .ok_or(OriginalDfxError::InvalidBufferLength)?;
+            let frame_count =
+                i32::try_from(sample_frames).map_err(|_| OriginalDfxError::InvalidBufferLength)?;
+            if self.channels == 0 || samples.len() != expected_samples {
+                return Err(OriginalDfxError::InvalidBufferLength);
+            }
+            let pointer = samples.as_mut_ptr();
+            let result = unsafe {
+                rustysound_dfx_process_audio(
+                    self.instance.as_ptr(),
+                    pointer,
+                    pointer,
+                    frame_count,
+                    i32::from(check_duplicate_buffers),
+                )
+            };
+            if result != 0 {
+                return Err(OriginalDfxError::ProcessingFailed(result));
+            }
+            Ok(())
+        }
+
         pub fn process_interleaved(
             &mut self,
             input: &[f32],
