@@ -15,8 +15,10 @@ This branch is an active migration, not a release build.
   sizing.
 - Atomic worker stop signal with cross-thread test.
 - Independent Rust ten-band peaking EQ and preamp processing chain, with fixed
-  per-channel filter state and no heap allocation in its sample processing
-  method.
+  per-channel filter state, application-settings/preset configuration, and no
+  heap allocation in its sample processing method.
+- Native Win32 settings controls for toggling effects and cycling built-in
+  presets; changes are persisted to the user's settings file.
 - Settings parser/store and five starter presets.
 - Initial native Win32 diagnostic window.
 - Windows process sampler and repeatable benchmark protocol.
@@ -29,7 +31,7 @@ This branch is an active migration, not a release build.
   actual audio path.
 - FFI bridge to the original `DfxDsp` C++ engine. The Rust EQ is a separate
   starter implementation and is not numerically equivalent to FxSound.
-- Full application controls, preset selection/edit/save UI, settings dialog,
+- Full application controls, editable EQ/preamp controls, settings dialog,
   system tray, notifications, hotkeys, accessibility and update workflow.
 - Installer/package integration and driver-presence checks.
 - Hardware-backed audio regression tests and before/after RAM/CPU results.
