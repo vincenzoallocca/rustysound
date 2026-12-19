@@ -26,7 +26,15 @@ fn main() {
                     rustysound_audio::AudioDeviceDirection::Capture => "capture",
                 };
                 let default_marker = if device.is_default { " (default)" } else { "" };
-                println!("  [{direction}] {}{default_marker}", device.name);
+                println!(
+                    "  [{direction}] {}{default_marker} — {} Hz, {} ch, {} bit {}, block-align {} B",
+                    device.name,
+                    device.sample_rate_hz,
+                    device.channels,
+                    device.bits_per_sample,
+                    device.sample_type,
+                    device.block_align_bytes
+                );
             }
         }
         Ok(Err(error)) => eprintln!("WASAPI enumeration unavailable: {error:?}"),
