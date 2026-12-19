@@ -258,6 +258,145 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
     Err(AudioDeviceError::UnsupportedPlatform)
 }
 
+
+/// Play a short low-level test tone through the default WASAPI render endpoint.
+///
+/// This diagnostic is opt-in and is not the FxSound virtual-driver path. It
+/// uses shared-mode float output and preallocates its render buffer before
+/// starting the stream. Run it only when audible test audio is acceptable.
+#[cfg(windows)]
+pub fn play_wasapi_test_tone(duration_seconds: u32) -> Result<(), AudioDeviceError> {
+    use std::time::{Duration, Instant};
+    use wasapi::{
+        initialize_mta, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat,
+    };
+
+    if !(1..=10).contains(&duration_seconds) {
+        return Err(AudioDeviceError::Wasapi(
+            "test tone duration must be between 1 and 10 seconds".to_owned(),
+        ));
+    }
+
+    initialize_mta().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let enumerator = DeviceEnumerator::new()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let device = enumerator
+        .get_default_device(Direction::Render)
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let mut audio_client = device
+        .get_iaudioclient()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let mix_format = audio_client
+        .get_mixformat()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let sample_rate = mix_format.get_samplespersec();
+    let channels = usize::from(mix_format.get_nchannels());
+    if sample_rate == 0 || channels == 0 || channels > 8 {
+        return Err(AudioDeviceError::Wasapi(
+            "default render endpoint has an unsupported channel layout".to_owned(),
+        ));
+    }
+
+    let desired_format = WaveFormat::new(
+        32,
+        32,
+        &SampleType::Float,
+        sample_rate as usize,
+        channels,
+        None,
+    );
+    let (default_period, _) = audio_client
+        .get_device_period()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    audio_client
+        .initialize_client(
+            &desired_format,
+            Direction::Render,
+            StreamMode::EventsShared {
+                autoconvert: true,
+                buffer_duration_hns: default_period,
+            },
+            None,
+        )
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+
+    let event = audio_client
+        .set_get_eventhandle()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let buffer_frames = audio_client
+        .get_buffer_size()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?
+        as usize;
+    let render_client = audio_client
+        .get_audiorenderclient()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+
+    let bytes_per_frame = channels * std::mem::size_of::<f32>();
+    let mut buffer = vec![0_u8; buffer_frames * bytes_per_frame];
+    let mut phase = 0.0_f32;
+    fill_test_tone(&mut buffer, channels, sample_rate, &mut phase);
+
+    render_client
+        .write_to_device(&buffer, None)
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    audio_client
+        .start_stream()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+
+    let deadline = Instant::now() + Duration::from_secs(u64::from(duration_seconds));
+    let result = loop {
+        if Instant::now() >= deadline {
+            break Ok(());
+        }
+        if let Err(error) = event.wait_for_event(1_000) {
+            break Err(AudioDeviceError::Wasapi(error.to_string()));
+        }
+        let available_frames = audio_client
+            .get_available_space_in_frames()
+            .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?
+            as usize;
+        let byte_count = available_frames * bytes_per_frame;
+        if byte_count > buffer.len() {
+            break Err(AudioDeviceError::Wasapi(
+                "WASAPI returned more render frames than the preallocated buffer".to_owned(),
+            ));
+        }
+        fill_test_tone(&mut buffer[..byte_count], channels, sample_rate, &mut phase);
+        if let Err(error) = render_client.write_to_device(&buffer[..byte_count], None) {
+            break Err(AudioDeviceError::Wasapi(error.to_string()));
+        }
+    };
+
+    let stop_result = audio_client
+        .stop_stream()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()));
+    result?;
+    stop_result
+}
+
+#[cfg(windows)]
+fn fill_test_tone(buffer: &mut [u8], channels: usize, sample_rate: u32, phase: &mut f32) {
+    let bytes_per_frame = channels * std::mem::size_of::<f32>();
+    let phase_step = 2.0 * std::f32::consts::PI * 440.0 / sample_rate as f32;
+    for frame in buffer.chunks_exact_mut(bytes_per_frame) {
+        let sample = phase.sin() * 0.02;
+        *phase += phase_step;
+        if *phase >= 2.0 * std::f32::consts::PI {
+            *phase -= 2.0 * std::f32::consts::PI;
+        }
+        let bytes = sample.to_le_bytes();
+        for channel in frame.chunks_exact_mut(std::mem::size_of::<f32>()) {
+            channel.copy_from_slice(&bytes);
+        }
+    }
+}
+
+/// Non-Windows builds cannot open a WASAPI render stream.
+#[cfg(not(windows))]
+pub fn play_wasapi_test_tone(_duration_seconds: u32) -> Result<(), AudioDeviceError> {
+    Err(AudioDeviceError::UnsupportedPlatform)
+}
+
 /// Cross-thread stop request for a single audio worker.
 /// The control/device-notification side calls request_stop; the worker polls
 /// is_stop_requested. Release/Acquire publishes the request across threads.
