@@ -41,10 +41,7 @@ pub enum BufferPlanError {
 impl BufferPlan {
     /// Build a storage plan for capture frames after applying the legacy
     /// passthrough's supported integer upsample ratio (1..=16).
-    pub fn for_format(
-        format: AudioFormat,
-        upsample_ratio: u8,
-    ) -> Result<Self, BufferPlanError> {
+    pub fn for_format(format: AudioFormat, upsample_ratio: u8) -> Result<Self, BufferPlanError> {
         if !format.is_valid() {
             return Err(BufferPlanError::InvalidFormat);
         }
