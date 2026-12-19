@@ -186,6 +186,16 @@ pub enum AudioDeviceError {
 }
 
 
+#[cfg(windows)]
+struct WasapiComApartmentGuard;
+
+#[cfg(windows)]
+impl Drop for WasapiComApartmentGuard {
+    fn drop(&mut self) {
+        wasapi::deinitialize();
+    }
+}
+
 /// Identify the friendly-name strings published by the FxSound virtual driver.
 pub fn is_fxsound_virtual_endpoint(friendly_name: &str) -> bool {
     let normalized = friendly_name.to_ascii_lowercase();
@@ -200,7 +210,10 @@ pub fn is_fxsound_virtual_endpoint(friendly_name: &str) -> bool {
 pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
     use wasapi::{initialize_mta, DeviceEnumerator, Direction};
 
-    initialize_mta().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    initialize_mta()
+        .ok()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let _com_apartment = WasapiComApartmentGuard;
     let enumerator =
         DeviceEnumerator::new().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
     let mut devices = Vec::new();
