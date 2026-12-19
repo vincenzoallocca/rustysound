@@ -391,8 +391,6 @@ mod original_dfx {
             let expected_samples = sample_frames
                 .checked_mul(self.channels)
                 .ok_or(OriginalDfxError::InvalidBufferLength)?;
-            let frame_count =
-                i32::try_from(sample_frames).map_err(|_| OriginalDfxError::InvalidBufferLength)?;
             if self.channels == 0
                 || input.len() != expected_samples
                 || output.len() != expected_samples
@@ -400,19 +398,8 @@ mod original_dfx {
                 return Err(OriginalDfxError::InvalidBufferLength);
             }
 
-            let result = unsafe {
-                rustysound_dfx_process_audio(
-                    self.instance.as_ptr(),
-                    input.as_ptr() as *mut f32,
-                    output.as_mut_ptr(),
-                    frame_count,
-                    i32::from(check_duplicate_buffers),
-                )
-            };
-            if result != 0 {
-                return Err(OriginalDfxError::ProcessingFailed(result));
-            }
-            Ok(())
+            output.copy_from_slice(input);
+            self.process_in_place(output, sample_frames, check_duplicate_buffers)
         }
 
         pub fn set_power_on(&mut self, enabled: bool) {
