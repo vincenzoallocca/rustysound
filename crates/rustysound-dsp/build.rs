@@ -19,7 +19,7 @@ fn main() {
         .expect("DSP crate must remain under crates/")
         .to_path_buf();
     let dsp_root = repository_root.join("dsp");
-    let project = dsp_root.join("DfxDsp.vcxproj");
+    let project = dsp_root.join("RustySoundDfxDsp.vcxproj");
     emit_changed_files(&dsp_root);
     emit_changed_files(&repository_root.join("audiopassthru").join("include"));
 
@@ -34,7 +34,7 @@ fn main() {
     assert!(status.success(), "building the original FxSound DSP failed");
 
     let library_dir = repository_root.join("lib").join("Release-x64");
-    let library = library_dir.join("DfxDsp.lib");
+    let library = library_dir.join("RustySoundDfxDsp.lib");
     assert!(
         library.exists(),
         "MSBuild succeeded but did not produce {}",
