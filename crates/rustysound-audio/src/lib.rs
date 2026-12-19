@@ -197,10 +197,17 @@ mod tests {
     }
 
     #[test]
-    fn worker_stop_signal_can_be_requested_and_reset() {
-        let signal = WorkerStopSignal::new();
-        assert!(!signal.is_stop_requested());
+    fn worker_stop_signal_is_visible_across_threads() {
+        let signal = std::sync::Arc::new(WorkerStopSignal::new());
+        let worker_signal = std::sync::Arc::clone(&signal);
+        let worker = std::thread::spawn(move || {
+            while !worker_signal.is_stop_requested() {
+                std::thread::yield_now();
+            }
+        });
+
         signal.request_stop();
+        worker.join().unwrap();
         assert!(signal.is_stop_requested());
         signal.reset_after_worker_join();
         assert!(!signal.is_stop_requested());
