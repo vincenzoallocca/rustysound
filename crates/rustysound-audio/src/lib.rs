@@ -157,7 +157,6 @@ impl AudioBufferSet {
         self.capture.len()
     }
 }
-
 /// Direction of a Windows audio endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioDeviceDirection {
