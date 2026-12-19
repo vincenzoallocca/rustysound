@@ -45,6 +45,7 @@ fn main() {
 
     cc::Build::new()
         .cpp(true)
+        .static_crt(true)
         .file(manifest_dir.join("src").join("dfx_ffi.cpp"))
         .include(repository_root.join("dsp").join("include"))
         .flag_if_supported("/EHsc")
