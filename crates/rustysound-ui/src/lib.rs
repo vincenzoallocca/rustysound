@@ -38,7 +38,7 @@ unsafe extern "system" fn window_proc(
     };
 
     if message == WM_COMMAND {
-        let command_id = (wparam & 0xffff) as usize;
+        let command_id = wparam & 0xffff;
         if let Some(state) = SETTINGS.get() {
             if let Ok(mut settings) = state.lock() {
                 match command_id {
