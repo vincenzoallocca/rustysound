@@ -6,7 +6,7 @@
 - Rust stable with the MSVC target.
 - Visual Studio Build Tools with the Desktop development with C++ workload,
   MSBuild and the Windows SDK.
-- The Visual C++ v143 toolset.
+- The Visual C++ toolset version declared by the upstream DSP project (currently v145).
 
 The DSP crate's Windows build script invokes MSBuild on the upstream
 `dsp/DfxDsp.vcxproj`, then compiles the RustySound C ABI adapter and links the
