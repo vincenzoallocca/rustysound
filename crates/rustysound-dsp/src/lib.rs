@@ -251,6 +251,7 @@ mod original_dfx {
             check_duplicate_buffers: i32,
         ) -> i32;
         fn rustysound_dfx_power_on(instance: *mut c_void, enabled: i32);
+        fn rustysound_dfx_eq_on(instance: *mut c_void, enabled: i32);
         fn rustysound_dfx_set_effect_value(instance: *mut c_void, effect: i32, value: f32);
         fn rustysound_dfx_set_master_gain(instance: *mut c_void, gain_db: f32);
         fn rustysound_dfx_set_eq_band(instance: *mut c_void, band: i32, gain_db: f32);
@@ -339,6 +340,7 @@ mod original_dfx {
             settings: &rustysound_core::AppSettings,
         ) -> Result<(), OriginalDfxError> {
             self.set_power_on(settings.effects.enabled);
+            self.set_equalizer_on(settings.effects.enabled);
             self.set_master_gain_db(settings.effects.master_gain_db)?;
             for (band, gain_db) in settings.equalizer_db.iter().copied().enumerate() {
                 self.set_eq_band_gain_db(band, gain_db)?;
@@ -395,6 +397,10 @@ mod original_dfx {
 
             output.copy_from_slice(input);
             self.process_in_place(output, sample_frames, check_duplicate_buffers)
+        }
+
+        pub fn set_equalizer_on(&mut self, enabled: bool) {
+            unsafe { rustysound_dfx_eq_on(self.instance.as_ptr(), i32::from(enabled)) };
         }
 
         pub fn set_power_on(&mut self, enabled: bool) {
