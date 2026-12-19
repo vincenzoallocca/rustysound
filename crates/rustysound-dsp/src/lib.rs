@@ -324,12 +324,8 @@ mod original_dfx {
             }
             let mut last_error = None;
             for _ in 0..attempts {
-                match self.set_signal_format(
-                    bits_per_sample,
-                    channels,
-                    sample_rate_hz,
-                    valid_bits,
-                ) {
+                match self.set_signal_format(bits_per_sample, channels, sample_rate_hz, valid_bits)
+                {
                     Ok(()) => return Ok(()),
                     Err(error @ OriginalDfxError::ProcessingFailed(_)) => {
                         last_error = Some(error);
