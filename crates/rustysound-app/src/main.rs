@@ -70,7 +70,7 @@ fn main() {
         Err(_) => eprintln!("WASAPI enumeration worker panicked"),
     }
 
-    if let Err(error) = rustysound_ui::run_native_window() {
+    if let Err(error) = rustysound_ui::run_native_window(settings) {
         eprintln!("Could not start native UI: {error}");
     }
 }
