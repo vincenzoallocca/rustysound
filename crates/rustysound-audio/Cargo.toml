@@ -6,7 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-rustysound-core = { path = "../rustysound-core" }
 
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.28"
