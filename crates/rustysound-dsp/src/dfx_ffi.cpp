@@ -49,6 +49,12 @@ int rustysound_dfx_process_audio(
     );
 }
 
+void rustysound_dfx_eq_on(void* instance, int enabled) noexcept {
+    if (instance != nullptr) {
+        static_cast<DfxDsp*>(instance)->eqOn(enabled != 0);
+    }
+}
+
 void rustysound_dfx_power_on(void* instance, int enabled) noexcept {
     if (instance != nullptr) {
         static_cast<DfxDsp*>(instance)->powerOn(enabled != 0);
