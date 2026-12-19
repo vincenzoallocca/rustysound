@@ -77,3 +77,26 @@ that preserves the existing native passthrough/DSP implementation behind a
 narrow FFI boundary. Only after the protocol, buffer lifetime and callback
 contract are documented should the passthrough implementation itself be
 replaced. The driver repository remains untouched.
+
+
+## Additional real-time finding: DSP settings update path
+
+The source confirms that DfxDspPrivate::processAudio() invokes
+DfxDspPrivate::processTimer() before processing every non-empty captured
+buffer. processTimer() checks update_from_registry_; when set, it calls
+eqUpdateFromRegistry(), clears the flag, and conditionally calls
+dfxpCommunicateAll() when EQ settings changed.
+
+This is not evidence that every audio block performs a registry read: the
+update path is conditional on update_from_registry_. It does establish that
+the control-plane update is entered from the high-priority audio worker when
+the flag is set. The implementation of eqUpdateFromRegistry() and the DSP
+library's synchronization behavior must be inspected before moving this work.
+
+Migration rule: do not simply move dfxpCommunicateAll() to another thread.
+First establish whether the DSP library permits parameter updates concurrently
+with dfxpUniversalModifySamples(). If it does not, use a bounded handoff and
+apply the update at a known audio-thread boundary. If it does, keep the slow
+configuration read on a control thread and publish a complete immutable
+parameter snapshot. In either case, preserve the current ordering and avoid
+locks that can block the audio worker.
