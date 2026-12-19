@@ -50,7 +50,7 @@ fn main() {
         .compile("rustysound_dfx_ffi");
 
     println!("cargo:rustc-link-search=native={}", library_dir.display());
-    println!("cargo:rustc-link-lib=static=DfxDsp");
+    println!("cargo:rustc-link-lib=static=RustySoundDfxDsp");
     for library in ["user32", "advapi32", "ole32", "winmm", "uuid"] {
         println!("cargo:rustc-link-lib={library}");
     }
