@@ -12,3 +12,4 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_LibraryLoader",
     "Win32_UI_WindowsAndMessaging",
 ] }
+rustysound-core = { path = "../rustysound-core" }
