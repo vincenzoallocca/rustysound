@@ -1,0 +1,11 @@
+[package]
+name = "rustysound-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rustysound-core = { path = "../rustysound-core" }
+rustysound-audio = { path = "../rustysound-audio" }
+rustysound-ui = { path = "../rustysound-ui" }
