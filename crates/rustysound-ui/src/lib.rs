@@ -20,7 +20,7 @@ pub fn run_native_window() -> Result<(), String> {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW, ShowWindow,
-        TranslateMessage, UpdateWindow, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW,
+        TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW,
         WM_DESTROY, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
@@ -69,8 +69,7 @@ pub fn run_native_window() -> Result<(), String> {
             hInstance: instance,
             hIcon: null_mut(),
             hCursor: null_mut(),
-            hbrBackground: (windows_sys::Win32::UI::WindowsAndMessaging::COLOR_WINDOW + 1)
-                as windows_sys::Win32::Graphics::Gdi::HBRUSH,
+            hbrBackground: 6 as windows_sys::Win32::Graphics::Gdi::HBRUSH,
             lpszMenuName: null(),
             lpszClassName: class_name.as_ptr(),
         };
@@ -127,7 +126,6 @@ pub fn run_native_window() -> Result<(), String> {
         }
 
         ShowWindow(hwnd, SW_SHOW);
-        UpdateWindow(hwnd);
 
         let mut message: MSG = std::mem::zeroed();
         loop {
