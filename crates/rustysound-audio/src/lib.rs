@@ -65,7 +65,12 @@ impl BufferPlan {
             .checked_mul(std::mem::size_of::<f32>())
             .ok_or(BufferPlanError::SizeOverflow)?;
 
-        Ok(Self { frames, channels, sample_count, byte_count })
+        Ok(Self {
+            frames,
+            channels,
+            sample_count,
+            byte_count,
+        })
     }
 }
 
@@ -108,24 +113,49 @@ impl AudioBufferSet {
         let capture = Self::zeroed_buffer(plan.sample_count)?;
         let playback = Self::zeroed_buffer(plan.sample_count)?;
         let file_playback = Self::zeroed_buffer(plan.sample_count)?;
-        Ok(Self { capture, playback, file_playback })
+        Ok(Self {
+            capture,
+            playback,
+            file_playback,
+        })
     }
 
     fn zeroed_buffer(sample_count: usize) -> Result<Vec<f32>, AudioBufferAllocationError> {
         let mut buffer = Vec::new();
-        buffer.try_reserve_exact(sample_count)
+        buffer
+            .try_reserve_exact(sample_count)
             .map_err(|_| AudioBufferAllocationError::AllocationFailed)?;
         buffer.resize(sample_count, 0.0);
         Ok(buffer)
     }
 
-    pub fn capture(&self) -> &[f32] { &self.capture }
-    pub fn capture_mut(&mut self) -> &mut [f32] { &mut self.capture }
-    pub fn playback(&self) -> &[f32] { &self.playback }
-    pub fn playback_mut(&mut self) -> &mut [f32] { &mut self.playback }
-    pub fn file_playback(&self) -> &[f32] { &self.file_playback }
-    pub fn file_playback_mut(&mut self) -> &mut [f32] { &mut self.file_playback }
-    pub fn sample_capacity(&self) -> usize { self.capture.len() }
+    pub fn capture(&self) -> &[f32] {
+        &self.capture
+    }
+
+    pub fn capture_mut(&mut self) -> &mut [f32] {
+        &mut self.capture
+    }
+
+    pub fn playback(&self) -> &[f32] {
+        &self.playback
+    }
+
+    pub fn playback_mut(&mut self) -> &mut [f32] {
+        &mut self.playback
+    }
+
+    pub fn file_playback(&self) -> &[f32] {
+        &self.file_playback
+    }
+
+    pub fn file_playback_mut(&mut self) -> &mut [f32] {
+        &mut self.file_playback
+    }
+
+    pub fn sample_capacity(&self) -> usize {
+        self.capture.len()
+    }
 }
 
 /// Cross-thread stop request for a single audio worker.
@@ -138,10 +168,23 @@ pub struct WorkerStopSignal {
 }
 
 impl WorkerStopSignal {
-    pub const fn new() -> Self { Self { requested: AtomicBool::new(false) } }
-    pub fn request_stop(&self) { self.requested.store(true, Ordering::Release); }
-    pub fn is_stop_requested(&self) -> bool { self.requested.load(Ordering::Acquire) }
-    pub fn reset_after_worker_join(&self) { self.requested.store(false, Ordering::Release); }
+    pub const fn new() -> Self {
+        Self {
+            requested: AtomicBool::new(false),
+        }
+    }
+
+    pub fn request_stop(&self) {
+        self.requested.store(true, Ordering::Release);
+    }
+
+    pub fn is_stop_requested(&self) -> bool {
+        self.requested.load(Ordering::Acquire)
+    }
+
+    pub fn reset_after_worker_join(&self) {
+        self.requested.store(false, Ordering::Release);
+    }
 }
 
 #[cfg(test)]
@@ -149,14 +192,21 @@ mod tests {
     use super::*;
 
     fn stereo_format() -> AudioFormat {
-        AudioFormat { sample_rate_hz: 48_000, channels: 2, frames_per_buffer: 480 }
+        AudioFormat {
+            sample_rate_hz: 48_000,
+            channels: 2,
+            frames_per_buffer: 480,
+        }
     }
 
     #[test]
     fn rejects_zero_sized_formats() {
         let mut format = stereo_format();
         format.frames_per_buffer = 0;
-        assert_eq!(BufferPlan::for_format(format, 1), Err(BufferPlanError::InvalidFormat));
+        assert_eq!(
+            BufferPlan::for_format(format, 1),
+            Err(BufferPlanError::InvalidFormat)
+        );
     }
 
     #[test]
@@ -170,7 +220,10 @@ mod tests {
 
     #[test]
     fn rejects_upsample_ratios_outside_legacy_range() {
-        assert_eq!(BufferPlan::for_format(stereo_format(), 17), Err(BufferPlanError::InvalidUpsampleRatio));
+        assert_eq!(
+            BufferPlan::for_format(stereo_format(), 17),
+            Err(BufferPlanError::InvalidUpsampleRatio)
+        );
     }
 
     #[test]
@@ -193,7 +246,10 @@ mod tests {
     fn rejects_inconsistent_public_buffer_plan() {
         let mut plan = BufferPlan::for_format(stereo_format(), 1).unwrap();
         plan.sample_count += 1;
-        assert_eq!(AudioBufferSet::try_new(plan).err(), Some(AudioBufferAllocationError::InvalidPlan));
+        assert_eq!(
+            AudioBufferSet::try_new(plan).err(),
+            Some(AudioBufferAllocationError::InvalidPlan)
+        );
     }
 
     #[test]
