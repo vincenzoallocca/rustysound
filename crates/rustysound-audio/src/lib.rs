@@ -1,10 +1,14 @@
 //! Audio-device and FxSound virtual-driver integration boundary.
 //!
 //! The existing driver and passthrough protocol are preserved during the
-//! migration. This crate currently contains platform-independent planning
-//! primitives only; it does not open devices or process live audio.
+//! migration. This crate currently provides platform-independent planning,
+//! buffer ownership and worker-stop primitives; it does not open devices or
+//! process live audio.
 
-pub const BACKEND_STATUS: &str = "migration scaffold; driver integration pending";
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const BACKEND_STATUS: &str =
+    "migration scaffold; safe buffer/lifecycle primitives implemented; WASAPI integration pending";
 
 /// Fixed-size audio format description suitable for passing across the
 /// application/audio boundary without heap allocation.
@@ -40,7 +44,7 @@ pub enum BufferPlanError {
 
 impl BufferPlan {
     /// Build a storage plan for capture frames after applying the legacy
-    /// passthrough's supported integer upsample ratio (1..=16).
+    /// passthrough supported integer upsample ratio (1..=16).
     pub fn for_format(format: AudioFormat, upsample_ratio: u8) -> Result<Self, BufferPlanError> {
         if !format.is_valid() {
             return Err(BufferPlanError::InvalidFormat);
@@ -61,13 +65,67 @@ impl BufferPlan {
             .checked_mul(std::mem::size_of::<f32>())
             .ok_or(BufferPlanError::SizeOverflow)?;
 
-        Ok(Self {
-            frames,
-            channels,
-            sample_count,
-            byte_count,
-        })
+        Ok(Self { frames, channels, sample_count, byte_count })
     }
+}
+
+/// The three reusable application-side buffers owned by one device session.
+/// Allocate on the control thread before starting the worker. The processing
+/// path should use slices and must not resize them. This type does not own
+/// WASAPI buffers or COM interfaces.
+#[derive(Debug)]
+pub struct AudioBufferSet {
+    capture: Vec<f32>,
+    playback: Vec<f32>,
+    file_playback: Vec<f32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioBufferAllocationError {
+    AllocationFailed,
+}
+
+impl AudioBufferSet {
+    /// Allocate all three buffers before audio starts. Allocation failure is
+    /// recoverable; no buffer growth is required during packet processing.
+    pub fn try_new(plan: BufferPlan) -> Result<Self, AudioBufferAllocationError> {
+        let capture = Self::zeroed_buffer(plan.sample_count)?;
+        let playback = Self::zeroed_buffer(plan.sample_count)?;
+        let file_playback = Self::zeroed_buffer(plan.sample_count)?;
+        Ok(Self { capture, playback, file_playback })
+    }
+
+    fn zeroed_buffer(sample_count: usize) -> Result<Vec<f32>, AudioBufferAllocationError> {
+        let mut buffer = Vec::new();
+        buffer.try_reserve_exact(sample_count)
+            .map_err(|_| AudioBufferAllocationError::AllocationFailed)?;
+        buffer.resize(sample_count, 0.0);
+        Ok(buffer)
+    }
+
+    pub fn capture(&self) -> &[f32] { &self.capture }
+    pub fn capture_mut(&mut self) -> &mut [f32] { &mut self.capture }
+    pub fn playback(&self) -> &[f32] { &self.playback }
+    pub fn playback_mut(&mut self) -> &mut [f32] { &mut self.playback }
+    pub fn file_playback(&self) -> &[f32] { &self.file_playback }
+    pub fn file_playback_mut(&mut self) -> &mut [f32] { &mut self.file_playback }
+    pub fn sample_capacity(&self) -> usize { self.capture.len() }
+}
+
+/// Cross-thread stop request for a single audio worker.
+/// The control/device-notification side calls request_stop; the worker polls
+/// is_stop_requested. Release/Acquire publishes the request across threads.
+/// Reset is valid only after the previous worker has definitively joined.
+#[derive(Debug, Default)]
+pub struct WorkerStopSignal {
+    requested: AtomicBool,
+}
+
+impl WorkerStopSignal {
+    pub const fn new() -> Self { Self { requested: AtomicBool::new(false) } }
+    pub fn request_stop(&self) { self.requested.store(true, Ordering::Release); }
+    pub fn is_stop_requested(&self) -> bool { self.requested.load(Ordering::Acquire) }
+    pub fn reset_after_worker_join(&self) { self.requested.store(false, Ordering::Release); }
 }
 
 #[cfg(test)]
@@ -75,21 +133,14 @@ mod tests {
     use super::*;
 
     fn stereo_format() -> AudioFormat {
-        AudioFormat {
-            sample_rate_hz: 48_000,
-            channels: 2,
-            frames_per_buffer: 480,
-        }
+        AudioFormat { sample_rate_hz: 48_000, channels: 2, frames_per_buffer: 480 }
     }
 
     #[test]
     fn rejects_zero_sized_formats() {
         let mut format = stereo_format();
         format.frames_per_buffer = 0;
-        assert_eq!(
-            BufferPlan::for_format(format, 1),
-            Err(BufferPlanError::InvalidFormat)
-        );
+        assert_eq!(BufferPlan::for_format(format, 1), Err(BufferPlanError::InvalidFormat));
     }
 
     #[test]
@@ -103,9 +154,32 @@ mod tests {
 
     #[test]
     fn rejects_upsample_ratios_outside_legacy_range() {
-        assert_eq!(
-            BufferPlan::for_format(stereo_format(), 17),
-            Err(BufferPlanError::InvalidUpsampleRatio)
-        );
+        assert_eq!(BufferPlan::for_format(stereo_format(), 17), Err(BufferPlanError::InvalidUpsampleRatio));
+    }
+
+    #[test]
+    fn allocates_three_reusable_buffers_before_processing() {
+        let plan = BufferPlan::for_format(stereo_format(), 1).unwrap();
+        let mut buffers = AudioBufferSet::try_new(plan).unwrap();
+        assert_eq!(buffers.sample_capacity(), 960);
+        assert_eq!(buffers.playback().len(), 960);
+        assert_eq!(buffers.file_playback().len(), 960);
+        assert!(buffers.capture().iter().all(|sample| *sample == 0.0));
+        buffers.capture_mut()[0] = 0.25;
+        buffers.playback_mut()[1] = -0.5;
+        buffers.file_playback_mut()[2] = 1.0;
+        assert_eq!(buffers.capture()[0], 0.25);
+        assert_eq!(buffers.playback()[1], -0.5);
+        assert_eq!(buffers.file_playback()[2], 1.0);
+    }
+
+    #[test]
+    fn worker_stop_signal_can_be_requested_and_reset() {
+        let signal = WorkerStopSignal::new();
+        assert!(!signal.is_stop_requested());
+        signal.request_stop();
+        assert!(signal.is_stop_requested());
+        signal.reset_after_worker_join();
+        assert!(!signal.is_stop_requested());
     }
 }
