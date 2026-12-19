@@ -158,6 +158,88 @@ impl AudioBufferSet {
     }
 }
 
+
+/// Direction of a Windows audio endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioDeviceDirection {
+    Render,
+    Capture,
+}
+
+/// Stable endpoint information returned by WASAPI enumeration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioDevice {
+    pub id: String,
+    pub name: String,
+    pub direction: AudioDeviceDirection,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AudioDeviceError {
+    UnsupportedPlatform,
+    Wasapi(String),
+}
+
+/// Enumerate active Windows render and capture endpoints.
+///
+/// COM is initialized on the calling thread. Keep this on a control/UI
+/// thread, never on the real-time processing path.
+#[cfg(windows)]
+pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
+    use wasapi::{initialize_mta, DeviceEnumerator, Direction};
+
+    initialize_mta().map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let enumerator = DeviceEnumerator::new()
+        .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+    let mut devices = Vec::new();
+
+    for (direction, app_direction) in [
+        (Direction::Render, AudioDeviceDirection::Render),
+        (Direction::Capture, AudioDeviceDirection::Capture),
+    ] {
+        let default_id = enumerator
+            .get_default_device(direction)
+            .ok()
+            .and_then(|device| device.get_id().ok());
+
+        let collection = enumerator
+            .get_device_collection(direction)
+            .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+        let count = collection
+            .get_nbr_devices()
+            .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+
+        for index in 0..count {
+            let device = collection
+                .get_device_at_index(index)
+                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+            let id = device
+                .get_id()
+                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+            let name = device
+                .get_friendlyname()
+                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+
+            devices.push(AudioDevice {
+                is_default: default_id.as_deref() == Some(id.as_str()),
+                id,
+                name,
+                direction: app_direction,
+            });
+        }
+    }
+
+    Ok(devices)
+}
+
+/// Non-Windows builds intentionally expose the same API but cannot enumerate
+/// Windows audio endpoints.
+#[cfg(not(windows))]
+pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
+    Err(AudioDeviceError::UnsupportedPlatform)
+}
+
 /// Cross-thread stop request for a single audio worker.
 /// The control/device-notification side calls request_stop; the worker polls
 /// is_stop_requested. Release/Acquire publishes the request across threads.
