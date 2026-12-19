@@ -216,6 +216,182 @@ impl DspProcessor {
     }
 }
 
+
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OriginalDfxError {
+    CreateFailed,
+    InvalidSignalFormat,
+    InvalidBufferLength,
+    InvalidEffect,
+    InvalidGain,
+    ProcessingFailed(i32),
+}
+
+#[cfg(windows)]
+mod original_dfx {
+    use super::OriginalDfxError;
+    use std::ffi::c_void;
+    use std::ptr::NonNull;
+
+    extern "C" {
+        fn rustysound_dfx_create() -> *mut c_void;
+        fn rustysound_dfx_destroy(instance: *mut c_void);
+        fn rustysound_dfx_set_signal_format(
+            instance: *mut c_void,
+            bits_per_sample: i32,
+            channels: i32,
+            sample_rate: i32,
+            valid_bits: i32,
+        ) -> i32;
+        fn rustysound_dfx_process_audio(
+            instance: *mut c_void,
+            input: *mut f32,
+            output: *mut f32,
+            sample_frames: i32,
+            check_duplicate_buffers: i32,
+        ) -> i32;
+        fn rustysound_dfx_power_on(instance: *mut c_void, enabled: i32);
+        fn rustysound_dfx_set_effect_value(instance: *mut c_void, effect: i32, value: f32);
+        fn rustysound_dfx_set_master_gain(instance: *mut c_void, gain_db: f32);
+        fn rustysound_dfx_set_eq_band(instance: *mut c_void, band: i32, gain_db: f32);
+    }
+
+    /// Owner for the upstream FxSound DfxDsp object.
+    ///
+    /// The object is deliberately not Send or Sync: create, configure,
+    /// process and destroy it on the same dedicated audio worker thread.
+    pub struct OriginalDfxDsp {
+        instance: NonNull<c_void>,
+        channels: usize,
+    }
+
+    impl OriginalDfxDsp {
+        pub fn new() -> Result<Self, OriginalDfxError> {
+            let instance = NonNull::new(unsafe { rustysound_dfx_create() })
+                .ok_or(OriginalDfxError::CreateFailed)?;
+            Ok(Self {
+                instance,
+                channels: 0,
+            })
+        }
+
+        pub fn set_signal_format(
+            &mut self,
+            bits_per_sample: u16,
+            channels: u16,
+            sample_rate_hz: u32,
+            valid_bits: u16,
+        ) -> Result<(), OriginalDfxError> {
+            if bits_per_sample == 0
+                || channels == 0
+                || sample_rate_hz == 0
+                || valid_bits == 0
+                || valid_bits > bits_per_sample
+                || sample_rate_hz > i32::MAX as u32
+            {
+                return Err(OriginalDfxError::InvalidSignalFormat);
+            }
+            let result = unsafe {
+                rustysound_dfx_set_signal_format(
+                    self.instance.as_ptr(),
+                    i32::from(bits_per_sample),
+                    i32::from(channels),
+                    sample_rate_hz as i32,
+                    i32::from(valid_bits),
+                )
+            };
+            if result != 0 {
+                return Err(OriginalDfxError::ProcessingFailed(result));
+            }
+            self.channels = usize::from(channels);
+            Ok(())
+        }
+
+        pub fn process_interleaved(
+            &mut self,
+            input: &[f32],
+            output: &mut [f32],
+            sample_frames: usize,
+            check_duplicate_buffers: bool,
+        ) -> Result<(), OriginalDfxError> {
+            let expected_samples = sample_frames
+                .checked_mul(self.channels)
+                .ok_or(OriginalDfxError::InvalidBufferLength)?;
+            let frame_count =
+                i32::try_from(sample_frames).map_err(|_| OriginalDfxError::InvalidBufferLength)?;
+            if self.channels == 0 || input.len() != expected_samples || output.len() != expected_samples {
+                return Err(OriginalDfxError::InvalidBufferLength);
+            }
+
+            let result = unsafe {
+                rustysound_dfx_process_audio(
+                    self.instance.as_ptr(),
+                    input.as_ptr() as *mut f32,
+                    output.as_mut_ptr(),
+                    frame_count,
+                    i32::from(check_duplicate_buffers),
+                )
+            };
+            if result != 0 {
+                return Err(OriginalDfxError::ProcessingFailed(result));
+            }
+            Ok(())
+        }
+
+        pub fn set_power_on(&mut self, enabled: bool) {
+            unsafe { rustysound_dfx_power_on(self.instance.as_ptr(), i32::from(enabled)) };
+        }
+
+        pub fn set_effect_value(&mut self, effect: usize, value: f32) -> Result<(), OriginalDfxError> {
+            if effect >= 5 {
+                return Err(OriginalDfxError::InvalidEffect);
+            }
+            if !value.is_finite() || !(0.0..=10.0).contains(&value) {
+                return Err(OriginalDfxError::InvalidGain);
+            }
+            unsafe {
+                rustysound_dfx_set_effect_value(self.instance.as_ptr(), effect as i32, value)
+            };
+            Ok(())
+        }
+
+        pub fn set_master_gain_db(&mut self, gain_db: f32) -> Result<(), OriginalDfxError> {
+            if !gain_db.is_finite() || !(-24.0..=12.0).contains(&gain_db) {
+                return Err(OriginalDfxError::InvalidGain);
+            }
+            unsafe { rustysound_dfx_set_master_gain(self.instance.as_ptr(), gain_db) };
+            Ok(())
+        }
+
+        pub fn set_eq_band_gain_db(
+            &mut self,
+            band: usize,
+            gain_db: f32,
+        ) -> Result<(), OriginalDfxError> {
+            if band >= 10 {
+                return Err(OriginalDfxError::InvalidEffect);
+            }
+            if !gain_db.is_finite() || !(-12.0..=12.0).contains(&gain_db) {
+                return Err(OriginalDfxError::InvalidGain);
+            }
+            unsafe {
+                rustysound_dfx_set_eq_band(self.instance.as_ptr(), band as i32, gain_db)
+            };
+            Ok(())
+        }
+    }
+
+    impl Drop for OriginalDfxDsp {
+        fn drop(&mut self) {
+            unsafe { rustysound_dfx_destroy(self.instance.as_ptr()) };
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use original_dfx::OriginalDfxDsp;
+
 /// Applies a linear gain to a caller-owned mono/stereo sample slice.
 pub fn apply_gain(samples: &mut [f32], gain: f32) {
     for sample in samples {
