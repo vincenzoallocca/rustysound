@@ -82,6 +82,7 @@ pub struct AudioBufferSet {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioBufferAllocationError {
+    InvalidPlan,
     AllocationFailed,
 }
 
@@ -89,6 +90,21 @@ impl AudioBufferSet {
     /// Allocate all three buffers before audio starts. Allocation failure is
     /// recoverable; no buffer growth is required during packet processing.
     pub fn try_new(plan: BufferPlan) -> Result<Self, AudioBufferAllocationError> {
+        let expected_samples = plan
+            .frames
+            .checked_mul(plan.channels)
+            .ok_or(AudioBufferAllocationError::InvalidPlan)?;
+        let expected_bytes = expected_samples
+            .checked_mul(std::mem::size_of::<f32>())
+            .ok_or(AudioBufferAllocationError::InvalidPlan)?;
+        if plan.frames == 0
+            || plan.channels == 0
+            || plan.sample_count != expected_samples
+            || plan.byte_count != expected_bytes
+        {
+            return Err(AudioBufferAllocationError::InvalidPlan);
+        }
+
         let capture = Self::zeroed_buffer(plan.sample_count)?;
         let playback = Self::zeroed_buffer(plan.sample_count)?;
         let file_playback = Self::zeroed_buffer(plan.sample_count)?;
@@ -171,6 +187,13 @@ mod tests {
         assert_eq!(buffers.capture()[0], 0.25);
         assert_eq!(buffers.playback()[1], -0.5);
         assert_eq!(buffers.file_playback()[2], 1.0);
+    }
+
+    #[test]
+    fn rejects_inconsistent_public_buffer_plan() {
+        let mut plan = BufferPlan::for_format(stereo_format(), 1).unwrap();
+        plan.sample_count += 1;
+        assert_eq!(AudioBufferSet::try_new(plan).err(), Some(AudioBufferAllocationError::InvalidPlan));
     }
 
     #[test]
