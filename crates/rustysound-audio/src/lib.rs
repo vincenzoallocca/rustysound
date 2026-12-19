@@ -258,7 +258,6 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
     Err(AudioDeviceError::UnsupportedPlatform)
 }
 
-
 /// Play a short low-level test tone through the default WASAPI render endpoint.
 ///
 /// This diagnostic is opt-in and is not the FxSound virtual-driver path. It
