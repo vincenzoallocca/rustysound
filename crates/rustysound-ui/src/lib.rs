@@ -12,17 +12,22 @@ pub const fn is_supported_desktop_target() -> bool {
 
 /// Start the native Windows desktop shell.
 #[cfg(windows)]
-pub fn run_native_window() -> Result<(), String> {
+pub fn run_native_window(initial_settings: rustysound_core::AppSettings) -> Result<(), String> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::{null, null_mut};
+    use std::sync::{Mutex, OnceLock};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW, ShowWindow,
-        TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WM_DESTROY,
-        WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WM_COMMAND, WM_DESTROY,
+        WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE, SetWindowTextW,
     };
+
+    static SETTINGS: OnceLock<Mutex<rustysound_core::AppSettings>> = OnceLock::new();
+    const TOGGLE_EFFECTS_ID: usize = 1001;
+    const NEXT_PRESET_ID: usize = 1002;
 
     fn wide(value: &OsStr) -> Vec<u16> {
         value.encode_wide().chain(std::iter::once(0)).collect()
@@ -34,6 +39,35 @@ pub fn run_native_window() -> Result<(), String> {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        if message == WM_COMMAND {
+            let command_id = (wparam & 0xffff) as usize;
+            if let Some(settings) = SETTINGS.get() {
+                if let Ok(mut settings) = settings.lock() {
+                    match command_id {
+                        TOGGLE_EFFECTS_ID => settings.effects.enabled = !settings.effects.enabled,
+                        NEXT_PRESET_ID => {
+                            let current = rustysound_core::BUILT_IN_PRESETS
+                                .iter()
+                                .position(|preset| preset.name == settings.selected_preset)
+                                .unwrap_or(0);
+                            let next = (current + 1) % rustysound_core::BUILT_IN_PRESETS.len();
+                            settings.apply_preset(rustysound_core::BUILT_IN_PRESETS[next].name);
+                        }
+                        _ => {}
+                    }
+                    if let Some(path) = rustysound_core::SettingsStore::default_path() {
+                        let _ = rustysound_core::SettingsStore::new(path).save(&settings);
+                    }
+                    let title = wide(OsStr::new(&format!(
+                        "RustySound — {} — Effects {}",
+                        settings.selected_preset,
+                        if settings.effects.enabled { "ON" } else { "OFF" }
+                    )));
+                    SetWindowTextW(hwnd, title.as_ptr());
+                }
+            }
+            return 0;
+        }
         if message == WM_DESTROY {
             windows_sys::Win32::UI::WindowsAndMessaging::PostQuitMessage(0);
             return 0;
@@ -48,7 +82,8 @@ pub fn run_native_window() -> Result<(), String> {
         }
 
         let class_name = wide(OsStr::new("RustySoundNativeWindow"));
-        let title = wide(OsStr::new("RustySound — Rust audio engine"));
+        let title_text = SETTINGS.get().and_then(|state| state.lock().ok()).map(|settings| format!("RustySound — {} — Effects {}", settings.selected_preset, if settings.effects.enabled { "ON" } else { "OFF" })).unwrap_or_else(|| "RustySound".to_owned());
+        let title = wide(OsStr::new(&title_text));
         let heading = wide(OsStr::new("RustySound"));
         let subtitle = wide(OsStr::new("Native Windows interface — development build"));
         let audio_status = wide(OsStr::new(
@@ -125,6 +160,16 @@ pub fn run_native_window() -> Result<(), String> {
             }
         }
 
+        let button_class = wide(OsStr::new("BUTTON"));
+        let toggle_label = wide(OsStr::new("Toggle effects"));
+        let preset_label = wide(OsStr::new("Next preset"));
+        for (text, id, x) in [(toggle_label.as_ptr(), TOGGLE_EFFECTS_ID, 28), (preset_label.as_ptr(), NEXT_PRESET_ID, 190)] {
+            let button = CreateWindowExW(0, button_class.as_ptr(), text, WS_CHILD | WS_VISIBLE | 0x0000_0000, x, 280, 145, 34, hwnd, id as _, instance, null_mut());
+            if button.is_null() {
+                return Err("CreateWindowExW failed while creating a settings button".to_owned());
+            }
+        }
+
         ShowWindow(hwnd, SW_SHOW);
 
         let mut message: MSG = std::mem::zeroed();
@@ -146,6 +191,6 @@ pub fn run_native_window() -> Result<(), String> {
 
 /// The native Win32 shell is unavailable on non-Windows targets.
 #[cfg(not(windows))]
-pub fn run_native_window() -> Result<(), String> {
+pub fn run_native_window(_initial_settings: rustysound_core::AppSettings) -> Result<(), String> {
     Err("RustySound's native UI is supported only on Windows".to_owned())
 }
