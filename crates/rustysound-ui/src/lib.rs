@@ -65,7 +65,11 @@ unsafe extern "system" fn window_proc(
                     format!(
                         "RustySound — {} — Effects {}",
                         settings.selected_preset,
-                        if settings.effects.enabled {\n                            "ON"\n                        } else {\n                            "OFF"\n                        }
+                        if settings.effects.enabled {
+                            "ON"
+                        } else {
+                            "OFF"
+                        }
                     )
                 };
                 let title = wide(&title_text);
@@ -110,7 +114,11 @@ pub fn run_native_window(initial_settings: rustysound_core::AppSettings) -> Resu
                 format!(
                     "RustySound — {} — Effects {}",
                     settings.selected_preset,
-                    if settings.effects.enabled {\n                        "ON"\n                    } else {\n                        "OFF"\n                    }
+                    if settings.effects.enabled {
+                        "ON"
+                    } else {
+                        "OFF"
+                    }
                 )
             })
             .unwrap_or_else(|| "RustySound".to_owned());
