@@ -5,8 +5,12 @@ This branch is an active migration, not a release build.
 ## Implemented and covered by deterministic code
 
 - Rust workspace split into app, core, audio, UI and DSP crates.
-- Windows-only WASAPI dependency and active endpoint enumeration for render and
-  capture endpoints.
+- Windows-only WASAPI endpoint enumeration for render and capture endpoints.
+- Deterministic FxSound route planner that separates loopback capture on the
+  virtual render endpoint from output on a physical render endpoint. It rejects
+  ambiguous physical outputs unless an endpoint ID is explicitly selected.
+- Opt-in `--route-check` / `--output-id=<endpoint-id>` diagnostic. It does not
+  open streams or change system audio routing.
 - Mix-format inspection: sample rate, channel count, container bits, block
   alignment and sample subtype.
 - Opt-in shared-mode WASAPI render smoke test:
@@ -32,9 +36,10 @@ This branch is an active migration, not a release build.
 ## Not implemented yet
 
 - Continuous WASAPI capture-to-render passthrough with format conversion,
-  resampling, queueing, device failover and graceful restart.
-- Detection and routing through the installed FxSound virtual endpoint as the
-  actual audio path.
+  resampling, queueing, device failover and graceful restart. The route planner
+  is only a topology validation step, not a streaming engine.
+- Live activation and routing through the installed FxSound virtual endpoint;
+  current route detection is diagnostic only.
 - Live WASAPI-to-original-DfxDsp-to-WASAPI streaming. The Rust EQ remains a
   separate starter implementation and is not numerically equivalent to FxSound.
 - Full application controls, editable EQ/preamp/effect controls, settings
