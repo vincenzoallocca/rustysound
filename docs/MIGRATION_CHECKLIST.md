@@ -19,7 +19,7 @@
 - [x] Audio buffer planning and the three legacy application-buffer ownership slots have a platform-independent Rust primitive.
 - [x] Audio worker stop signaling has an atomic Release/Acquire primitive and cross-thread unit test.
 - [ ] Each subsystem has a documented interface and ownership model.
-- [ ] Driver protocol is documented from source before integration.
+- [x] Driver routing topology is documented from source: capture loopback on the FxSound virtual render endpoint, DSP, then render to a distinct physical output. Rust route planner rejects ambiguous/unsafe routing.
 - [ ] Audio callback has bounded execution and no allocation/blocking.
 - [ ] DSP outputs match reference vectors within a documented tolerance.
 - [ ] Feature-level integration tests pass on Windows 10 and 11 x64.
