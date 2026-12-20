@@ -28,4 +28,4 @@
 
 ## Current phase
 
-M0 source audit is in progress; the audio crate contains only platform-independent planning, buffer ownership and stop-signal primitives. No WASAPI/driver connection or DSP bridge exists yet. The workspace is not a functioning replacement application. Do not install it or use it as the system audio path.
+M0 source audit and the Windows DSP bridge build are in place. WASAPI endpoint enumeration, a deterministic route-planning diagnostic, buffer ownership and stop-signal primitives exist. The continuous WASAPI stream, live virtual-driver routing, DSP stream integration and full GUI remain unfinished. The workspace is not a functioning replacement application. Do not install it or use it as the system audio path.
