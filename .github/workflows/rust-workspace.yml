@@ -1,6 +1,11 @@
 name: Rust workspace
 
+concurrency:
+  group: rust-workspace-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
+  workflow_dispatch:
   push:
     branches: [rust-edition]
   pull_request:
