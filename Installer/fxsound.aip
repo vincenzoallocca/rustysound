@@ -79,7 +79,6 @@
     <ROW Component="Default.fac" ComponentId="{F5A2B0DB-CB99-4992-B717-1F1AE09C0996}" Directory_="Factsoft_Dir" Attributes="0" KeyPath="Default.fac" Type="0"/>
     <ROW Component="DfxInstall.dll" ComponentId="{4B4A298D-1A3A-448C-AF9A-692D7EAFC327}" Directory_="Apps_Dir" Attributes="0" KeyPath="DfxInstall.dll"/>
     <ROW Component="DfxSetupDrv.exe" ComponentId="{E6F40D13-6200-4931-A7A2-6142F7821778}" Directory_="Apps_Dir" Attributes="0" KeyPath="DfxSetupDrv.exe"/>
-    <ROW Component="Fonts" ComponentId="{A2EF6825-EECB-4179-8F5E-78090FB01E63}" Directory_="APPDIR" Attributes="0" Type="0"/>
     <ROW Component="FxSound.exe" ComponentId="{82E872A6-8D59-4785-92C3-8BBFF79EB0E4}" Directory_="APPDIR" Attributes="256" Condition="VersionNT64 AND (VersionNT &lt;&gt; 601)" KeyPath="FxSound.exe"/>
     <ROW Component="FxSound.exe_2" ComponentId="{0ABA4B50-FBDF-43EE-9C5B-A5F296F063CB}" Directory_="x86_Dir" Attributes="0" Condition="NOT VersionNT64" KeyPath="FxSound.exe_2"/>
     <ROW Component="FxSound.exe_win7" ComponentId="{E50441B4-8410-40CD-BDD7-8C8BF12B6BAD}" Directory_="Win7_Dir" Attributes="256" Condition="VersionNT64 AND (VersionNT = 601)" KeyPath="FxSound.exe_1"/>
@@ -155,27 +154,7 @@
     <ROW File="fac_9" Component_="fac" FileName="7.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\7.fac" SelfReg="false"/>
     <ROW File="fac_10" Component_="fac" FileName="8.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\8.fac" SelfReg="false"/>
     <ROW File="fac_11" Component_="fac" FileName="9.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\9.fac" SelfReg="false"/>
-    <ROW File="MontserratAlternatesBold.ttf" Component_="Fonts" FileName="MONTSE~1.TTF|MontserratAlternates-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\MontserratAlternates-Bold.ttf" SelfReg="false"/>
-    <ROW File="MontserratAlternatesMedium.ttf" Component_="Fonts" FileName="MONTSE~2.TTF|MontserratAlternates-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\MontserratAlternates-Medium.ttf" SelfReg="false"/>
-    <ROW File="MontserratAlternatesRegular.ttf" Component_="Fonts" FileName="MONTSE~3.TTF|MontserratAlternates-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\MontserratAlternates-Regular.ttf" SelfReg="false"/>
-    <ROW File="NotoSansKRBold.otf" Component_="Fonts" FileName="NOTOSA~1.OTF|NotoSansKR-Bold.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansKR-Bold.otf" SelfReg="false"/>
-    <ROW File="NotoSansKRMedium.otf" Component_="Fonts" FileName="NOTOSA~2.OTF|NotoSansKR-Medium.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansKR-Medium.otf" SelfReg="false"/>
-    <ROW File="NotoSansKRRegular.otf" Component_="Fonts" FileName="NOTOSA~3.OTF|NotoSansKR-Regular.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansKR-Regular.otf" SelfReg="false"/>
-    <ROW File="NotoSansSCBold.otf" Component_="Fonts" FileName="NOTOSA~4.OTF|NotoSansSC-Bold.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansSC-Bold.otf" SelfReg="false"/>
-    <ROW File="NotoSansSCMedium.otf" Component_="Fonts" FileName="NOTOSA~5.OTF|NotoSansSC-Medium.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansSC-Medium.otf" SelfReg="false"/>
-    <ROW File="NotoSansSCRegular.otf" Component_="Fonts" FileName="NOTOSA~6.OTF|NotoSansSC-Regular.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansSC-Regular.otf" SelfReg="false"/>
-    <ROW File="NotoSansThaiMedium.ttf" Component_="Fonts" FileName="NOTOSA~1.TTF|NotoSansThai-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansThai-Medium.ttf" SelfReg="false"/>
-    <ROW File="NotoSansThaiRegular.ttf" Component_="Fonts" FileName="NOTOSA~2.TTF|NotoSansThai-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansThai-Regular.ttf" SelfReg="false"/>
     <ROW File="Default.fac" Component_="Default.fac" FileName="Default.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\Default.fac" SelfReg="false"/>
-    <ROW File="NotoSansJPBold.ttf" Component_="Fonts" FileName="NOTOSA~6.TTF|NotoSansJP-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansJP-Bold.ttf" SelfReg="false"/>
-    <ROW File="NotoSansJPMedium.ttf" Component_="Fonts" FileName="NOTOSA~7.TTF|NotoSansJP-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansJP-Medium.ttf" SelfReg="false"/>
-    <ROW File="NotoSansJPRegular.ttf" Component_="Fonts" FileName="NOTOSA~8.TTF|NotoSansJP-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansJP-Regular.ttf" SelfReg="false"/>
-    <ROW File="IBMPlexSansArabicBold.ttf" Component_="Fonts" FileName="IBMPLE~1.TTF|IBMPlexSansArabic-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\IBMPlexSansArabic-Bold.ttf" SelfReg="false"/>
-    <ROW File="IBMPlexSansArabicMedium.ttf" Component_="Fonts" FileName="IBMPLE~2.TTF|IBMPlexSansArabic-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\IBMPlexSansArabic-Medium.ttf" SelfReg="false"/>
-    <ROW File="IBMPlexSansArabicRegular.ttf" Component_="Fonts" FileName="IBMPLE~3.TTF|IBMPlexSansArabic-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\IBMPlexSansArabic-Regular.ttf" SelfReg="false"/>
-    <ROW File="NotoSansTCBold.ttf" Component_="Fonts" FileName="NOTOSA~3.TTF|NotoSansTC-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansTC-Bold.ttf" SelfReg="false"/>
-    <ROW File="NotoSansTCMedium.ttf" Component_="Fonts" FileName="NOTOSA~4.TTF|NotoSansTC-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansTC-Medium.ttf" SelfReg="false"/>
-    <ROW File="NotoSansTCRegular.ttf" Component_="Fonts" FileName="NOTOSA~5.TTF|NotoSansTC-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansTC-Regular.ttf" SelfReg="false"/>
     <ROW File="fxdiag.exe" Component_="fxdiag.exe" FileName="fxdiag.exe" Attributes="0" SourcePath="..\bin\x64\fxdiag.exe" SelfReg="false" DigSign="true"/>
     <ROW File="fxdiag.exe_1" Component_="fxdiag.exe_1" FileName="fxdiag.exe" Attributes="0" SourcePath="..\bin\x86\fxdiag.exe" SelfReg="false" DigSign="true"/>
     <ROW File="fxmcp.exe" Component_="fxmcp.exe" FileName="fxmcp.exe" Attributes="0" SourcePath="..\bin\x64\fxmcp.exe" SelfReg="false" DigSign="true"/>
@@ -347,7 +326,6 @@
     <ROW Feature_="AIOtherFiles" Component_="fxvad.inf"/>
     <ROW Feature_="AIOtherFiles" Component_="fxvad.inf_1"/>
     <ROW Feature_="AIOtherFiles" Component_="fac"/>
-    <ROW Feature_="AIOtherFiles" Component_="Fonts"/>
     <ROW Feature_="AIOtherFiles" Component_="Default.fac"/>
     <ROW Feature_="AI32BitFiles" Component_="x86"/>
     <ROW Feature_="AI32BitFiles" Component_="fxdiag.exe_1"/>

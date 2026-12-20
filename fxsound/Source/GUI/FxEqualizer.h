@@ -122,7 +122,5 @@ private:
     bool tooltips_valid_ = false;
     bool tooltips_hidden_ = false;
     int tooltips_num_bands_ = 0;
-    String tooltips_language_;
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FxEqualizer)
 };

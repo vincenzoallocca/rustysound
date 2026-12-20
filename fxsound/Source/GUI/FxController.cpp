@@ -23,7 +23,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "FxMainWindow.h"
 #include "FxSystemTrayView.h"
 #include "FxMessage.h"
-#include "FxLanguage.h"
 #include "../Utils/SysInfo/SysInfo.h"
 #include <iostream>
 #include <cstdio>
@@ -231,7 +230,6 @@ void FxController::initConfig(const String& commandline)
 	auto preset = arg_list.getValueForOption("--preset").unquoted();
 	auto view = arg_list.getValueForOption("--view");
 	auto output_device = arg_list.getValueForOption("--output").unquoted();
-	auto language = arg_list.getValueForOption("--language");
 	auto numbands = arg_list.getValueForOption("--num_bands");
 	auto balance = arg_list.getValueForOption("--balance");
 	auto filterq = arg_list.getValueForOption("--filter_q");
@@ -276,17 +274,6 @@ void FxController::initConfig(const String& commandline)
 			view_ = static_cast<ViewType>(value);
 		}
 	}
-
-	if (language.isEmpty())
-	{
-		language = settings_.getString("language");
-		if (language.isEmpty())
-		{
-			language = SystemStats::getDisplayLanguage();
-		}
-	}
-
-	setLanguage(language);
 
 	// ------------------------------------------------------------------------------------------
 	//  NumBands / Balance / FilterQ / MasterGain  / Volume Leveling - SET ON START
@@ -365,7 +352,6 @@ void FxController::applyConfig(const String& commandline)
 	auto power_state = arg_list.getValueForOption("--power");
 	auto view = arg_list.getValueForOption("--view");
 	auto output_device = arg_list.getValueForOption("--output").unquoted();
-	auto language = arg_list.getValueForOption("--language");
 	auto numbands = arg_list.getValueForOption("--num_bands");
 	auto balance = arg_list.getValueForOption("--balance");
 	auto filterq = arg_list.getValueForOption("--filter_q");
@@ -524,11 +510,6 @@ void FxController::applyConfig(const String& commandline)
 			view_ = static_cast<ViewType>(value);
 		}
 		showView();
-	}
-
-	if (language.isNotEmpty())
-	{
-		setLanguage(language);
 	}
 
 	if (arg_list.containsOption("--run_minimized"))
@@ -777,12 +758,6 @@ void FxController::init(FxMainWindow* main_window, FxSystemTrayView* system_tray
 		{
 			FxTheme::setThemeMode(static_cast<FxThemeMode>(theme_mode));
 			main_window_->sendLookAndFeelChange();
-
-			auto* theme = dynamic_cast<FxTheme*>(&LookAndFeel::getDefaultLookAndFeel());
-			if (theme != nullptr)
-			{
-				theme->loadFont(language_);
-			}
 		}
 
 		survey_tip_ = !settings_.getBool("survey_displayed");
@@ -2533,51 +2508,6 @@ void FxController::setNotificationsHidden(bool status)
 	settings_.setBool("hide_notifications", status);
 }
 
-String FxController::getLanguage() const
-{
-	return language_;
-}
-
-void FxController::setLanguage(String language_code)
-{
-	if (language_code.isEmpty())
-	{
-		language_code = "en";
-	}
-
-	language_ = language_code;
-	settings_.setString("language", language_);
-
-	LocalisedStrings::setCurrentMappings(nullptr);
-
-	auto& language_info = FxLanguage::find(language_);
-	if (language_info.translation_data != nullptr && language_info.translation_data_size != 0)
-	{
-		LocalisedStrings::setCurrentMappings(new LocalisedStrings(String::createStringFromData(language_info.translation_data, language_info.translation_data_size), false));
-	}
-
-	auto* theme = dynamic_cast<FxTheme*>(&LookAndFeel::getDefaultLookAndFeel());
-	if (theme != nullptr)
-	{
-		theme->loadFont(language_);
-	}
-
-	// Other top-level windows (e.g. the Settings dialog) aren't children of
-	// main_window_, so they don't hear about a language change unless we
-	// tell them directly. Scoped to FxWindow-derived windows (dialogs) only,
-	// so transient overlays like notifications and the tray icon view -
-	// which don't show translated/language-dependent text - aren't
-	// needlessly repainted on every language switch.
-	auto& desktop = Desktop::getInstance();
-	for (int i = 0; i < desktop.getNumComponents(); i++)
-	{
-		if (auto* window = dynamic_cast<FxWindow*>(desktop.getComponent(i)))
-		{
-			window->sendLookAndFeelChange();
-		}
-	}
-}
-
 int FxController::getMaxUserPresets() const
 {
 	return max_user_presets_;
@@ -2841,7 +2771,6 @@ void FxController::setThemeMode(FxThemeMode mode)
 
 	FxTheme::setThemeMode(mode);
 	settings_.setInt("theme_mode", static_cast<int>(mode));
-	setLanguage(getLanguage()); // To reload font for the new theme
 	main_window_->sendLookAndFeelChange();
 
 	auto power = FxModel::getModel().getPowerState();

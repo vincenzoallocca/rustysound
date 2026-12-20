@@ -159,8 +159,6 @@ public:
 	bool isNotificationsHidden();
 	void setNotificationsHidden(bool status);
 
-    String getLanguage() const;
-    void setLanguage(String language_code);
 	int getMaxUserPresets() const;
 
 	bool getAutoUpdates();
@@ -283,7 +281,6 @@ private:
 	uint32_t device_count_;
 	std::unique_ptr<FileLogger> file_logger_;
 	ViewType view_;
-    String language_;
 	bool dfx_enabled_;
 	bool authenticated_;
 	bool output_changed_;

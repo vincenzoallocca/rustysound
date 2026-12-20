@@ -18,7 +18,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <JuceHeader.h>
 #include "FxTheme.h"
-#include "FxLanguage.h"
 #include "FxComboBox.h"
 
 const uint32 FxTheme::theme_colors_[FxThemeMode::NumModes][FxColor::NumColors] =
@@ -97,6 +96,7 @@ void FxTheme::init()
 	font_400_ = Typeface::createSystemTypefaceFor(BinaryData::GilroyRegular_ttf, BinaryData::GilroyRegular_ttfSize);
 	font_600_ = Typeface::createSystemTypefaceFor(BinaryData::GilroySemibold_ttf, BinaryData::GilroySemibold_ttfSize);
 	font_700_ = Typeface::createSystemTypefaceFor(BinaryData::GilroyBold_ttf, BinaryData::GilroyBold_ttfSize);
+	setDefaultSansSerifTypeface(font_600_);
 
 	drop_down_arrow_ = Drawable::createFromImageData(FXIMAGE(DropDownArrow), FXIMAGESIZE(DropDownArrow));
     drop_down_arrow_hover_ = Drawable::createFromImageData(FXIMAGE(DropDownArrowHover), FXIMAGESIZE(DropDownArrowHover));
@@ -413,38 +413,6 @@ void FxTheme::preparePopupMenuWindow(Component& new_window)
 	}
 }
 
-void FxTheme::loadFont(String language)
-{
-    auto& language_info = FxLanguage::find(language);
-
-    font_400_ = language_info.font_400_file != nullptr
-        ? loadTypeface(language_info.font_400_file)
-        : Typeface::createSystemTypefaceFor(BinaryData::GilroyRegular_ttf, BinaryData::GilroyRegular_ttfSize);
-
-    font_600_ = language_info.font_600_file != nullptr
-        ? loadTypeface(language_info.font_600_file)
-        : Typeface::createSystemTypefaceFor(BinaryData::GilroySemibold_ttf, BinaryData::GilroySemibold_ttfSize);
-
-    font_700_ = language_info.font_700_file != nullptr
-        ? loadTypeface(language_info.font_700_file)
-        : Typeface::createSystemTypefaceFor(BinaryData::GilroyBold_ttf, BinaryData::GilroyBold_ttfSize);
-
-    if (font_400_ == nullptr)
-    {
-        font_400_ = Typeface::createSystemTypefaceFor(BinaryData::GilroyRegular_ttf, BinaryData::GilroyRegular_ttfSize);
-    }
-    if (font_600_ == nullptr)
-    {
-        font_600_ = Typeface::createSystemTypefaceFor(BinaryData::GilroySemibold_ttf, BinaryData::GilroySemibold_ttfSize);
-    }
-    if (font_700_ == nullptr)
-    {
-        font_700_ = Typeface::createSystemTypefaceFor(BinaryData::GilroyBold_ttf, BinaryData::GilroyBold_ttfSize);
-    }
-
-    setDefaultSansSerifTypeface(font_600_);
-}
-
 Font FxTheme::getTextButtonFont(TextButton&, int button_height)
 {
 #if JUCE_MAJOR_VERSION >= 8
@@ -479,11 +447,6 @@ Font FxTheme::getTitleFont()
 #else
 	return Font(font_700_).withHeight(17.0f);
 #endif
-}
-
-Typeface::Ptr FxTheme::getDefaultTypeface()
-{
-    return font_400_;
 }
 
 FxThemeMode FxTheme::getThemeMode()
@@ -696,32 +659,4 @@ TextLayout FxTheme::layoutTooltipText(const String& text, Colour colour) noexcep
     TextLayout tl;
     tl.createLayout(s, (float)maxToolTipWidth);
     return tl;
-}
-
-Typeface::Ptr FxTheme::loadTypeface(String fileName)
-{
-    int cached_index = loaded_typeface_keys_.indexOf(fileName);
-    if (cached_index >= 0)
-    {
-        return loaded_typefaces_[cached_index];
-    }
-
-    Typeface::Ptr typeface;
-    MemoryBlock fontBuffer;
-    String filePath = File::addTrailingSeparator(File::getCurrentWorkingDirectory().getFullPathName());
-    File fontFile = File(filePath+fileName);
-    if (fontFile.exists())
-    {
-        if (fontFile.loadFileAsData(fontBuffer))
-        {
-            typeface = Typeface::createSystemTypefaceFor(fontBuffer.getData(), fontBuffer.getSize());
-        }
-    }
-
-    if (typeface != nullptr)
-    {
-        loaded_typeface_keys_.add(fileName);
-        loaded_typefaces_.add(typeface);
-    }
-    return typeface;
 }

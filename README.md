@@ -13,7 +13,21 @@ FxSound is a digital audio program built for Windows PC's. The background proces
 ## Documentation
 
 - [Command Line Options](docs/COMMAND_LINE_OPTIONS.md)
-  
+
+## English-only footprint
+
+The English-only change removes **80.45 MB (76.72 MiB, 100%)** of raw, language-specific resources: 80,033,360 bytes of fonts from the installer payload and 416,044 bytes of embedded translations. The figures are measured from the tracked files before the change; the chart shows the uncompressed resource payload, not the final compressed installer or executable size.
+
+```mermaid
+xychart-beta
+    title "Language-specific resource payload (uncompressed)"
+    x-axis ["Before", "After"]
+    y-axis "MB" 0 --> 85
+    bar [80.45, 0]
+```
+
+Runtime RAM and CPU usage have not been benchmarked: this change has not been built and run on Windows with the FxSound audio driver. The removed font files are not equivalent to measured RAM savings, and installer compression can change the final download-size reduction.
+
 ## Build Instructions
 ### Prerequisites
 * Download and install the [latest version of FxSound](https://download.fxsound.com/fxsoundlatest)

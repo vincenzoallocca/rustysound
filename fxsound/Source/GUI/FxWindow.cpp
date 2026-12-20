@@ -229,9 +229,6 @@ void FxWindow::TitleBar::addToolbarButton(Button* toolbarButton, bool right_alig
 {
 	if (toolbarButton != nullptr)
 	{
-		// If translated text is added to the text button in the toolbar, it doesn't change on language change
-		// So, the text button is added to the toolbar with button name in English and then button text is translated from button name
-		// On repaint, the translated button text is updated
 		if (TextButton* text_button = dynamic_cast<TextButton*>(toolbarButton))
 		{
 			if (const auto& text = text_button->getName() ; text.isNotEmpty())

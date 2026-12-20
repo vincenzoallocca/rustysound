@@ -5,7 +5,6 @@ go 1.26.5
 require (
 	github.com/modelcontextprotocol/go-sdk v1.6.1
 	golang.org/x/sys v0.41.0
-	golang.org/x/text v0.38.0
 )
 
 require (

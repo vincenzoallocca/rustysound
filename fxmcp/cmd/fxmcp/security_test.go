@@ -42,7 +42,7 @@ func TestArgumentInjectionRejected(t *testing.T) {
 
 	callToolExpectError(t, session, ctx, "fxsound_select_preset", map[string]any{"name": payload})
 	callToolExpectError(t, session, ctx, "fxsound_set_output_device", map[string]any{"device_name": payload})
-	callToolExpectError(t, session, ctx, "fxsound_apply_settings", map[string]any{"language": `en" --power=0`})
+	callToolExpectError(t, session, ctx, "fxsound_apply_settings", map[string]any{"preset": payload})
 
 	after := freshStatus(t, ctx, paths)
 	if after.Power != before.Power {

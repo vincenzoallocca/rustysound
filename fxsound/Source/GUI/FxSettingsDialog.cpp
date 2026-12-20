@@ -408,9 +408,6 @@ FxSettingsDialog::GeneralSettingsPane::GeneralSettingsPane() :
 	gpu_render_toggle_.setToggleState(FxController::getInstance().isGpuRenderingEnabled(), NotificationType::dontSendNotification);
 	gpu_render_toggle_.onClick = [this]() { onGpuRenderToggled(); };
 
-	language_switch_.setSelectedLanguage(FxController::getInstance().getLanguage());
-	language_switch_.onLanguageChanged = [](String language_code) { FxController::getInstance().setLanguage(language_code); };
-
 	auto os = SystemStats::getOperatingSystemType();
 	if (os == SystemStats::OperatingSystemType::Windows7)
 	{
@@ -424,8 +421,6 @@ FxSettingsDialog::GeneralSettingsPane::GeneralSettingsPane() :
 		addAndMakeVisible(&gpu_render_toggle_);
 	}
 	addAndMakeVisible(&hotkeys_toggle_);
-	addAndMakeVisible(&language_switch_);
-
 	setText();
 }
 
@@ -438,9 +433,7 @@ void FxSettingsDialog::GeneralSettingsPane::resized()
 	auto bounds = getLocalBounds().withLeft(X_MARGIN).withTop(Y_MARGIN).withHeight(TITLE_HEIGHT);
 	title_.setBounds(bounds);
 
-    language_switch_.setBounds(X_MARGIN, LANGUAGE_SWITCH_Y, FxLanguage::WIDTH, FxLanguage::HEIGHT);
-
-    int y = language_switch_.getBottom() + 20;
+    int y = 50;
 	if (launch_toggle_.isVisible())
 	{
 		launch_toggle_.setBounds(X_MARGIN, y, getWidth() - X_MARGIN, TOGGLE_BUTTON_HEIGHT);

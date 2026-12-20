@@ -151,8 +151,6 @@
           <FILE id="s2OsmF" name="FxHotkeyLabel.cpp" compile="1" resource="0"
                 file="Source/GUI/FxHotkeyLabel.cpp"/>
           <FILE id="hu90ED" name="FxHotkeyLabel.h" compile="0" resource="0" file="Source/GUI/FxHotkeyLabel.h"/>
-          <FILE id="Tdb1eI" name="FxLanguage.cpp" compile="1" resource="0" file="Source/GUI/FxLanguage.cpp"/>
-          <FILE id="YH14mJ" name="FxLanguage.h" compile="0" resource="0" file="Source/GUI/FxLanguage.h"/>
           <FILE id="Qbcp2S" name="FxVisualizer.cpp" compile="1" resource="0"
                 file="Source/GUI/FxVisualizer.cpp"/>
           <FILE id="ZTvcaq" name="FxVisualizer.h" compile="0" resource="0" file="Source/GUI/FxVisualizer.h"/>
@@ -236,42 +234,6 @@
         </GROUP>
       </GROUP>
       <FILE id="giU5B1" name="Main.cpp" compile="1" resource="0" file="Source/Main.cpp"/>
-    </GROUP>
-    <GROUP id="{AAFAFD7C-41A7-0774-9216-95AEBD0117C0}" name="Strings">
-      <FILE id="XbT61V" name="FxSound.ar.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ar.txt"/>
-      <FILE id="cAIn3x" name="FxSound.ba.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ba.txt"/>
-      <FILE id="XVp6Mj" name="FxSound.bg.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.bg.txt"/>
-      <FILE id="zZMz5d" name="FxSound.cs.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.cs.txt"/>
-      <FILE id="gVyPZi" name="FxSound.de.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.de.txt"/>
-      <FILE id="CQH7Jy" name="FxSound.es.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.es.txt"/>
-      <FILE id="E6VmdB" name="FxSound.fa.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.fa.txt"/>
-      <FILE id="mUcsRs" name="FxSound.fi.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.fi.txt"/>
-      <FILE id="f64DAO" name="FxSound.fr.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.fr.txt"/>
-      <FILE id="f1D4BE" name="FxSound.hr.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.hr.txt"/>
-      <FILE id="Wj87Eh" name="fxsound.hu.txt" compile="0" resource="1" file="../Resources/Strings/fxsound.hu.txt"/>
-      <FILE id="KRZtVd" name="FxSound.id.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.id.txt"/>
-      <FILE id="zxfPfh" name="FxSound.it.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.it.txt"/>
-      <FILE id="JRQzN4" name="FxSound.ja.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ja.txt"/>
-      <FILE id="JZUDxv" name="FxSound.ko.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ko.txt"/>
-      <FILE id="Af5L3s" name="FxSound.nl.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.nl.txt"/>
-      <FILE id="GfCJ7C" name="FxSound.no.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.no.txt"/>
-      <FILE id="X7Zl3x" name="FxSound.pl.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.pl.txt"/>
-      <FILE id="EvdnQc" name="FxSound.pt-br.txt" compile="0" resource="1"
-            file="../Resources/Strings/FxSound.pt-br.txt"/>
-      <FILE id="mFwFGF" name="FxSound.pt.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.pt.txt"/>
-      <FILE id="DEcfBf" name="FxSound.ro.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ro.txt"/>
-      <FILE id="QhLN1z" name="FxSound.ru.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ru.txt"/>
-      <FILE id="fXhAIL" name="FxSound.sl.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.sl.txt"/>
-      <FILE id="yBNcjS" name="FxSound.sv.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.sv.txt"/>
-      <FILE id="trnXRh" name="FxSound.th.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.th.txt"/>
-      <FILE id="vwLV6S" name="FxSound.tr.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.tr.txt"/>
-      <FILE id="kUCjr0" name="FxSound.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.txt"/>
-      <FILE id="CLrdfy" name="FxSound.ua.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.ua.txt"/>
-      <FILE id="SL6DV6" name="FxSound.vi.txt" compile="0" resource="1" file="../Resources/Strings/FxSound.vi.txt"/>
-      <FILE id="iy9krx" name="FxSound.zh-CN.txt" compile="0" resource="1"
-            file="../Resources/Strings/FxSound.zh-CN.txt"/>
-      <FILE id="RZlI7v" name="FxSound.zh-TW.txt" compile="0" resource="1"
-            file="../Resources/Strings/FxSound.zh-TW.txt"/>
     </GROUP>
   </MAINGROUP>
   <EXPORTFORMATS>

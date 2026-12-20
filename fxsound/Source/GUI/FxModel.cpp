@@ -24,7 +24,6 @@ FxModel::FxModel()
 	
 	selected_preset_ = 0;
 	hotkey_support_ = true;
-	language_ = 1;
 	debug_logging_ = false;
 
 	selected_output_device_ = {};

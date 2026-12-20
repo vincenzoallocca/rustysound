@@ -18,7 +18,7 @@ func (a *App) registerCompositeTool(s *mcp.Server) {
 		Description: "Applies any combination of FxSound settings in a single call: power, preset " +
 			"selection or preset management (save_preset/overwrite_preset/undo_preset/rename_preset/" +
 			"delete_preset -- exactly one of these preset actions may be set per call), output device, view " +
-			"(\"lite\" or \"full\"), language, num_eq_bands (5/10/15/20/31), balance, filter_q, master_gain, " +
+			"(\"lite\" or \"full\"), num_eq_bands (5/10/15/20/31), balance, filter_q, master_gain, " +
 			"volume_leveling, eq_bands (per-band frequency), eq_band_gains (per-band boost/" +
 			"cut), effects (fidelity/clarity, ambience, surround, dynamicboost, bass), and run_minimized. " +
 			"Multiple fields are sent as one atomic command line (a single FxSound.exe invocation), which is " +
@@ -43,7 +43,6 @@ type applySettingsInput struct {
 	DeletePreset    bool                 `json:"delete_preset,omitempty" jsonschema:"delete the selected user preset"`
 	OutputDevice    string               `json:"output_device,omitempty" jsonschema:"select this output device by exact Windows friendly name"`
 	View            string               `json:"view,omitempty" jsonschema:"\"lite\" or \"full\""`
-	Language        string               `json:"language,omitempty" jsonschema:"display language code as a BCP 47 tag, e.g. en, fr, fi"`
 	NumEqBands      int                  `json:"num_eq_bands,omitempty" jsonschema:"one of 5, 10, 15, 20, 31"`
 	Balance         *float64             `json:"balance,omitempty" jsonschema:"stereo balance in dB, -20 to 20"`
 	FilterQ         *float64             `json:"filter_q,omitempty" jsonschema:"EQ filter Q factor, 1 to 3"`
@@ -164,12 +163,6 @@ func (a *App) toolApplySettings(ctx context.Context, _ *mcp.CallToolRequest, in 
 			return nil, applyResult{}, err
 		}
 		flags["view"] = v
-	}
-	if in.Language != "" {
-		if err := fxsound.ValidateLanguageCode(in.Language); err != nil {
-			return nil, applyResult{}, err
-		}
-		flags["language"] = in.Language
 	}
 	if in.NumEqBands != 0 {
 		if err := fxsound.ValidateNumEqBands(in.NumEqBands); err != nil {

@@ -147,16 +147,6 @@ public:
 		menu_clicked_ = clicked;
 	}
 
-	int getLanguage()
-	{
-		return language_;
-	}
-
-	void setLanguage(int language)
-	{
-		language_ = language;
-	}
-
 	bool getDebugLogging()
 	{
 		return debug_logging_;
@@ -197,7 +187,6 @@ private:
 
 	bool hotkey_support_;
 	bool menu_clicked_;
-	int language_;
 	bool debug_logging_;
 	std::vector<SoundDevice> output_devices_;
 	SoundDevice selected_output_device_;

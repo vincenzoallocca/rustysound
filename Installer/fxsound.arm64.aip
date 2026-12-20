@@ -70,7 +70,6 @@
     <ROW Component="APPDIR" ComponentId="{215927B7-6543-4106-B941-F33B96B65E3B}" Directory_="APPDIR" Attributes="0"/>
     <ROW Component="Default.fac" ComponentId="{F5A2B0DB-CB99-4992-B717-1F1AE09C0996}" Directory_="Factsoft_Dir" Attributes="0" KeyPath="Default.fac" Type="0"/>
     <ROW Component="DfxInstall.dll" ComponentId="{4B4A298D-1A3A-448C-AF9A-692D7EAFC327}" Directory_="Apps_Dir" Attributes="0" KeyPath="DfxInstall.dll"/>
-    <ROW Component="Fonts" ComponentId="{A2EF6825-EECB-4179-8F5E-78090FB01E63}" Directory_="APPDIR" Attributes="0" Type="0"/>
     <ROW Component="FxSound.exe" ComponentId="{82E872A6-8D59-4785-92C3-8BBFF79EB0E4}" Directory_="APPDIR" Attributes="256" Condition="VersionNT64" KeyPath="FxSound.exe"/>
     <ROW Component="FxSound.settings" ComponentId="{F8459A73-F385-4ED6-809A-50204A74B04F}" Directory_="FxSound_Dir" Attributes="0" KeyPath="FxSound.settings" Type="0"/>
     <ROW Component="Path" ComponentId="{19CFBC28-C762-407F-9344-86A957870300}" Directory_="APPDIR" Attributes="260" Condition="VersionNT64" KeyPath="Path"/>
@@ -111,27 +110,7 @@
     <ROW File="fac_9" Component_="fac" FileName="7.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\7.fac" SelfReg="false"/>
     <ROW File="fac_10" Component_="fac" FileName="8.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\8.fac" SelfReg="false"/>
     <ROW File="fac_11" Component_="fac" FileName="9.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\9.fac" SelfReg="false"/>
-    <ROW File="MontserratAlternatesBold.ttf" Component_="Fonts" FileName="MONTSE~1.TTF|MontserratAlternates-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\MontserratAlternates-Bold.ttf" SelfReg="false"/>
-    <ROW File="MontserratAlternatesMedium.ttf" Component_="Fonts" FileName="MONTSE~2.TTF|MontserratAlternates-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\MontserratAlternates-Medium.ttf" SelfReg="false"/>
-    <ROW File="MontserratAlternatesRegular.ttf" Component_="Fonts" FileName="MONTSE~3.TTF|MontserratAlternates-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\MontserratAlternates-Regular.ttf" SelfReg="false"/>
-    <ROW File="NotoSansKRBold.otf" Component_="Fonts" FileName="NOTOSA~1.OTF|NotoSansKR-Bold.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansKR-Bold.otf" SelfReg="false"/>
-    <ROW File="NotoSansKRMedium.otf" Component_="Fonts" FileName="NOTOSA~2.OTF|NotoSansKR-Medium.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansKR-Medium.otf" SelfReg="false"/>
-    <ROW File="NotoSansKRRegular.otf" Component_="Fonts" FileName="NOTOSA~3.OTF|NotoSansKR-Regular.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansKR-Regular.otf" SelfReg="false"/>
-    <ROW File="NotoSansSCBold.otf" Component_="Fonts" FileName="NOTOSA~4.OTF|NotoSansSC-Bold.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansSC-Bold.otf" SelfReg="false"/>
-    <ROW File="NotoSansSCMedium.otf" Component_="Fonts" FileName="NOTOSA~5.OTF|NotoSansSC-Medium.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansSC-Medium.otf" SelfReg="false"/>
-    <ROW File="NotoSansSCRegular.otf" Component_="Fonts" FileName="NOTOSA~6.OTF|NotoSansSC-Regular.otf" Attributes="0" SourcePath="Resources\Fonts\NotoSansSC-Regular.otf" SelfReg="false"/>
-    <ROW File="NotoSansThaiMedium.ttf" Component_="Fonts" FileName="NOTOSA~1.TTF|NotoSansThai-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansThai-Medium.ttf" SelfReg="false"/>
-    <ROW File="NotoSansThaiRegular.ttf" Component_="Fonts" FileName="NOTOSA~2.TTF|NotoSansThai-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansThai-Regular.ttf" SelfReg="false"/>
     <ROW File="Default.fac" Component_="Default.fac" FileName="Default.fac" Version="65535.65535.65535.65535" Attributes="0" SourcePath="Resources\Factsoft\Default.fac" SelfReg="false"/>
-    <ROW File="NotoSansJPBold.ttf" Component_="Fonts" FileName="NOTOSA~6.TTF|NotoSansJP-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansJP-Bold.ttf" SelfReg="false"/>
-    <ROW File="NotoSansJPMedium.ttf" Component_="Fonts" FileName="NOTOSA~7.TTF|NotoSansJP-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansJP-Medium.ttf" SelfReg="false"/>
-    <ROW File="NotoSansJPRegular.ttf" Component_="Fonts" FileName="NOTOSA~8.TTF|NotoSansJP-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansJP-Regular.ttf" SelfReg="false"/>
-    <ROW File="IBMPlexSansArabicBold.ttf" Component_="Fonts" FileName="IBMPLE~1.TTF|IBMPlexSansArabic-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\IBMPlexSansArabic-Bold.ttf" SelfReg="false"/>
-    <ROW File="IBMPlexSansArabicMedium.ttf" Component_="Fonts" FileName="IBMPLE~2.TTF|IBMPlexSansArabic-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\IBMPlexSansArabic-Medium.ttf" SelfReg="false"/>
-    <ROW File="IBMPlexSansArabicRegular.ttf" Component_="Fonts" FileName="IBMPLE~3.TTF|IBMPlexSansArabic-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\IBMPlexSansArabic-Regular.ttf" SelfReg="false"/>
-    <ROW File="NotoSansTCBold.ttf" Component_="Fonts" FileName="NOTOSA~3.TTF|NotoSansTC-Bold.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansTC-Bold.ttf" SelfReg="false"/>
-    <ROW File="NotoSansTCMedium.ttf" Component_="Fonts" FileName="NOTOSA~4.TTF|NotoSansTC-Medium.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansTC-Medium.ttf" SelfReg="false"/>
-    <ROW File="NotoSansTCRegular.ttf" Component_="Fonts" FileName="NOTOSA~5.TTF|NotoSansTC-Regular.ttf" Attributes="0" SourcePath="Resources\Fonts\NotoSansTC-Regular.ttf" SelfReg="false"/>
     <ROW File="fxdevcon64.exe_1" Component_="fxdevcon64.exe" FileName="FXDEVC~1.EXE|fxdevcon64.exe" Attributes="0" SourcePath="Drivers\Version14\win10\arm64\fxdevcon64.exe" SelfReg="false" DigSign="true"/>
     <ROW File="fxvad.inf_1" Component_="fxvad" FileName="fxvad.inf" Attributes="0" SourcePath="Drivers\Version14\win10\arm64\fxvad.inf" SelfReg="false"/>
     <ROW File="fxvad.sys_1" Component_="fxvad" FileName="fxvad.sys" Attributes="0" SourcePath="Drivers\Version14\win10\arm64\fxvad.sys" SelfReg="false"/>
@@ -281,7 +260,6 @@
     <ROW Feature_="AIOtherFiles" Component_="DfxInstall.dll"/>
     <ROW Feature_="AI64BitFiles" Component_="fxdevcon64.exe"/>
     <ROW Feature_="AIOtherFiles" Component_="fac"/>
-    <ROW Feature_="AIOtherFiles" Component_="Fonts"/>
     <ROW Feature_="AIOtherFiles" Component_="Default.fac"/>
     <ROW Feature_="AI64BitFiles" Component_="fxvad"/>
     <ROW Feature_="AI64BitFiles" Component_="AI_IA_ENABLE"/>

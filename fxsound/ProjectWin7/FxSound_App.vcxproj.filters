@@ -318,9 +318,6 @@
     <ClCompile Include="..\Source\GUI\FxHotkeyLabel.cpp">
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClCompile>
-    <ClCompile Include="..\Source\GUI\FxLanguage.cpp">
-      <Filter>FxSound\Source\GUI\Components</Filter>
-    </ClCompile>
     <ClCompile Include="..\Source\GUI\FxVisualizer.cpp">
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClCompile>
@@ -1710,9 +1707,6 @@
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClInclude>
     <ClInclude Include="..\Source\GUI\FxHotkeyLabel.h">
-      <Filter>FxSound\Source\GUI\Components</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Source\GUI\FxLanguage.h">
       <Filter>FxSound\Source\GUI\Components</Filter>
     </ClInclude>
     <ClInclude Include="..\Source\GUI\FxVisualizer.h">
@@ -3433,97 +3427,7 @@
     <None Include="..\Images\Slider_Thumb_bw.svg">
       <Filter>FxSound\Images</Filter>
     </None>
-    <None Include="..\..\Resources\Strings\FxSound.ar.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.ba.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.bg.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.cs.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.de.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.es.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.fa.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.fi.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.fr.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.hr.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
     <None Include="..\..\Resources\Strings\fxsound.hu.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.id.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.it.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.ja.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.ko.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.nl.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.no.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.pl.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.pt-br.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.pt.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.ro.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.ru.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.sl.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.sv.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.th.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.tr.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.ua.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.vi.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.zh-CN.txt">
-      <Filter>FxSound\Strings</Filter>
-    </None>
-    <None Include="..\..\Resources\Strings\FxSound.zh-TW.txt">
       <Filter>FxSound\Strings</Filter>
     </None>
     <None Include="..\..\..\..\..\..\..\..\..\JUCE6\modules\juce_core\native\java\README.txt">

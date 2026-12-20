@@ -25,7 +25,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "FxModel.h"
 #include "FxTheme.h"
 #include "FxHotkeyLabel.h"
-#include "FxLanguage.h"
 #include "FxAudioSlider.h"
 #include "FxBalanceSlider.h"
 #include "FxOutputPreference.h"
@@ -134,13 +133,9 @@ private:
 		void paint(Graphics& g) override;
 
 	private:
-		static constexpr int LANGUAGE_SWITCH_Y = 50;
 		static constexpr int TOGGLE_BUTTON_HEIGHT = 30;
 		static constexpr int HOTKEY_LABEL_X = X_MARGIN + 25;
 		static constexpr int HOTKEY_LABEL_HEIGHT = 20;
-		static constexpr int LANGUAGE_LABEL_HEIGHT = 24;
-		static constexpr int LANGUAGE_LIST_WIDTH = 120;
-		static constexpr int LANGUAGE_LIST_HEIGHT = 30;
 
         void setText();
 		void onGpuRenderToggled();
@@ -151,7 +146,6 @@ private:
 		ToggleButton gpu_render_toggle_;
 		ToggleButton hotkeys_toggle_;
 		OwnedArray<FxHotkeyLabel> hotkey_labels_;
-		FxLanguage language_switch_;
 	};
 
 	class HelpSettingsPane : public SettingsPane

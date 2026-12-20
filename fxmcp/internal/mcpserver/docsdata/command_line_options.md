@@ -23,7 +23,6 @@ Values containing spaces (preset names, device names) must be wrapped in double 
 | `--delete_preset` | *(flag, no value)* | Deletes the currently selected user preset. No-op if power is off or the selected preset is a built-in preset. Exclusive with the other preset commands below. |
 | `--output=<device>` | Output device's friendly name | Selects the audio output device. Must match a device name returned by Windows exactly. |
 | `--view=<1\|2>` | `1` = Lite, `2` = Full | Switches the UI between Lite and Full view. |
-| `--language=<code>` | Language code, e.g. `en`, `fr`, `fi` | Sets the display language. Falls back to the saved language, then the system display language, if omitted. |
 | `--num_bands=<n>` | Integer, one of `5`, `10`, `15`, `20`, `31` | Sets the number of equalizer bands. Default: `10`. |
 | `--balance=<n>` | Decimal, `-20.0`–`+20.0` | Sets the left/right stereo balance in dB. Default: `0`. |
 | `--filter_q=<n>` | Decimal, `1.0`–`3.0` | Sets the EQ filter Q factor (controls the bandwidth of each band). Default: `1.0`. |
@@ -113,12 +112,6 @@ Set effect levels on a running instance:
 
 ```
 fxsound.exe --set_effect="bass:7.5,ambience:4.0"
-```
-
-Change the display language:
-
-```
-fxsound.exe --language=fr
 ```
 
 Print the running instance's current status as JSON:

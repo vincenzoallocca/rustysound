@@ -39,7 +39,7 @@ const (
 // FxSound.exe -- an argument-injection path, since these values can
 // originate from an untrusted upstream MCP client/LLM. None of the flags
 // this builds have a legitimate reason to contain a literal quote
-// character (preset/device names and language codes never do), so
+// character (preset/device names never do), so
 // rejecting is safe and simpler than trying to escape a tokenizer that
 // has no escape syntax of its own.
 //
@@ -79,7 +79,7 @@ func BuildCommandLine(flags map[string]string) ([]string, error) {
 // by applyConfig, not by the narrower initConfig parse a cold-start
 // invocation uses -- sending them to a cold start would silently no-op.
 // Flags that both initConfig and applyConfig understand (power, preset,
-// output, view, language, num_bands, balance, filter_q, master_gain,
+// output, view, num_bands, balance, filter_q, master_gain,
 // volume_leveling, run_minimized) don't need this: a single
 // invocation works whether or not FxSound is already running.
 func Apply(ctx context.Context, paths *Paths, flags map[string]string, requireRunning bool) error {

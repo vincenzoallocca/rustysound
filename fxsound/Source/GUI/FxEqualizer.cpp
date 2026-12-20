@@ -289,9 +289,7 @@ void FxEqualizer::updateTooltips(int num_bands)
     auto& controller = FxController::getInstance();
 
     auto hidden = controller.isHelpTooltipsHidden();
-    auto language = controller.getLanguage();
-
-    if (tooltips_valid_ && tooltips_hidden_ == hidden && tooltips_num_bands_ == num_bands && tooltips_language_ == language)
+    if (tooltips_valid_ && tooltips_hidden_ == hidden && tooltips_num_bands_ == num_bands)
     {
         return;
     }
@@ -299,8 +297,6 @@ void FxEqualizer::updateTooltips(int num_bands)
     tooltips_valid_ = true;
     tooltips_hidden_ = hidden;
     tooltips_num_bands_ = num_bands;
-    tooltips_language_ = language;
-
     if (hidden)
     {
         for (int i = 0; i < num_bands; i++)
