@@ -412,6 +412,7 @@
     <ClCompile Include="..\audiopassthru\src\reg\regRecursiveDelete.cpp" />
     <ClCompile Include="..\audiopassthru\src\reg\regWithKeyname.cpp" />
     <ClCompile Include="..\audiopassthru\src\reg\regWithoutKeyname.cpp" />
+    <ClCompile Include="..\audiopassthru\src\operatingSystem\operatingSystem.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
