@@ -81,4 +81,28 @@ void rustysound_dfx_set_eq_band(void* instance, int band, float gain_db) noexcep
     }
 }
 
+void rustysound_dfx_set_num_bands(void* instance, int num_bands) noexcept {
+    if (instance != nullptr && num_bands > 0 && num_bands <= 31) {
+        static_cast<DfxDsp*>(instance)->setNumBands(num_bands);
+    }
+}
+
+int rustysound_dfx_get_num_eq_bands(void* instance) noexcept {
+    if (instance == nullptr) return 0;
+    return static_cast<DfxDsp*>(instance)->getNumEqBands();
+}
+
+float rustysound_dfx_get_eq_band_frequency(void* instance, int band) noexcept {
+    if (instance == nullptr || band < 0 || band >= static_cast<DfxDsp*>(instance)->getNumEqBands()) {
+        return 0.0f;
+    }
+    return static_cast<DfxDsp*>(instance)->getEqBandFrequency(band);
+}
+
+void rustysound_dfx_get_spectrum_values(void* instance, float* values, int array_size) noexcept {
+    if (instance != nullptr && values != nullptr && array_size > 0) {
+        static_cast<DfxDsp*>(instance)->getSpectrumBandValues(values, array_size);
+    }
+}
+
 }

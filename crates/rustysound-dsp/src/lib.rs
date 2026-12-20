@@ -255,6 +255,14 @@ mod original_dfx {
         fn rustysound_dfx_set_effect_value(instance: *mut c_void, effect: i32, value: f32);
         fn rustysound_dfx_set_master_gain(instance: *mut c_void, gain_db: f32);
         fn rustysound_dfx_set_eq_band(instance: *mut c_void, band: i32, gain_db: f32);
+        fn rustysound_dfx_set_num_bands(instance: *mut c_void, num_bands: i32);
+        fn rustysound_dfx_get_num_eq_bands(instance: *mut c_void) -> i32;
+        fn rustysound_dfx_get_eq_band_frequency(instance: *mut c_void, band: i32) -> f32;
+        fn rustysound_dfx_get_spectrum_values(
+            instance: *mut c_void,
+            values: *mut f32,
+            array_size: i32,
+        );
     }
 
     /// Owner for the upstream FxSound DfxDsp object.
@@ -264,6 +272,7 @@ mod original_dfx {
     pub struct OriginalDfxDsp {
         instance: NonNull<c_void>,
         channels: usize,
+        eq_bands_configured: usize,
     }
 
     impl OriginalDfxDsp {
@@ -273,6 +282,7 @@ mod original_dfx {
             Ok(Self {
                 instance,
                 channels: 0,
+                eq_bands_configured: 0,
             })
         }
 
@@ -340,13 +350,55 @@ mod original_dfx {
             &mut self,
             settings: &rustysound_core::AppSettings,
         ) -> Result<(), OriginalDfxError> {
+            if self.eq_bands_configured != rustysound_core::EQ_BANDS {
+                self.set_num_eq_bands(rustysound_core::EQ_BANDS)?;
+            }
             self.set_power_on(settings.effects.enabled);
             self.set_equalizer_on(settings.effects.enabled);
             self.set_master_gain_db(settings.effects.master_gain_db)?;
+            for (effect, value) in settings.fx.as_array().into_iter().enumerate() {
+                self.set_effect_value(effect, value)?;
+            }
             for (band, gain_db) in settings.equalizer_db.iter().copied().enumerate() {
                 self.set_eq_band_gain_db(band, gain_db)?;
             }
             Ok(())
+        }
+
+        pub fn set_num_eq_bands(&mut self, bands: usize) -> Result<(), OriginalDfxError> {
+            if bands == 0 || bands > 31 {
+                return Err(OriginalDfxError::InvalidEffect);
+            }
+            unsafe { rustysound_dfx_set_num_bands(self.instance.as_ptr(), bands as i32) };
+            self.eq_bands_configured = bands;
+            Ok(())
+        }
+
+        pub fn num_eq_bands(&self) -> usize {
+            let count = unsafe { rustysound_dfx_get_num_eq_bands(self.instance.as_ptr()) };
+            usize::try_from(count).unwrap_or(0)
+        }
+
+        pub fn eq_band_frequency_hz(&self, band: usize) -> f32 {
+            let Ok(index) = i32::try_from(band) else {
+                return 0.0;
+            };
+            unsafe { rustysound_dfx_get_eq_band_frequency(self.instance.as_ptr(), index) }
+        }
+
+        pub fn read_spectrum(&self, out: &mut [f32]) {
+            let Ok(count) = i32::try_from(out.len()) else {
+                return;
+            };
+            if count > 0 {
+                unsafe {
+                    rustysound_dfx_get_spectrum_values(
+                        self.instance.as_ptr(),
+                        out.as_mut_ptr(),
+                        count,
+                    )
+                };
+            }
         }
 
         pub fn process_in_place(

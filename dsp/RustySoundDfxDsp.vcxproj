@@ -188,7 +188,7 @@
       <SDLCheck>true</SDLCheck>
       <AdditionalIncludeDirectories>ptutil\include;$(ProjectDir)include;$(ProjectDir)..\audiopassthru\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <OmitFramePointers>false</OmitFramePointers>
     </ClCompile>
@@ -210,7 +210,7 @@
       <SDLCheck>true</SDLCheck>
       <AdditionalIncludeDirectories>ptutil\include;$(ProjectDir)include;$(ProjectDir)..\audiopassthru\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
       <OmitFramePointers>false</OmitFramePointers>
     </ClCompile>

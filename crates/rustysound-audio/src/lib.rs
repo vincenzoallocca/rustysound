@@ -1,14 +1,16 @@
 //! Audio-device and FxSound virtual-driver integration boundary.
 //!
-//! The existing driver and passthrough protocol are preserved during the
-//! migration. This crate currently provides platform-independent planning,
-//! buffer ownership and worker-stop primitives; it does not open devices or
-//! process live audio.
+//! Provides WASAPI endpoint enumeration, preallocated buffer ownership,
+//! worker-stop primitives, and the live WASAPI loopback passthrough engine.
+
+pub mod engine;
+
+pub use engine::{AudioBlockProcessor, AudioEngine, EngineSnapshot, EngineState, LinearResampler};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const BACKEND_STATUS: &str =
-    "WASAPI endpoint enumeration and mix-format inspection implemented; live stream and driver bridge pending";
+    "WASAPI endpoint enumeration and live loopback passthrough engine implemented";
 
 /// Fixed-size audio format description suitable for passing across the
 /// application/audio boundary without heap allocation.

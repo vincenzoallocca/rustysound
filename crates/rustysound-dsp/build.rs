@@ -43,7 +43,7 @@ fn main() {
 
     cc::Build::new()
         .cpp(true)
-        .static_crt(true)
+        .static_crt(false)
         .file(manifest_dir.join("src").join("dfx_ffi.cpp"))
         .include(repository_root.join("dsp").join("include"))
         .flag_if_supported("/EHsc")
@@ -51,7 +51,7 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", library_dir.display());
     println!("cargo:rustc-link-lib=static=RustySoundDfxDsp");
-    for library in ["user32", "advapi32", "ole32", "winmm", "uuid"] {
+    for library in ["user32", "advapi32", "ole32", "winmm", "uuid", "shell32"] {
         println!("cargo:rustc-link-lib={library}");
     }
 }
@@ -63,27 +63,28 @@ fn find_msbuild() -> Option<PathBuf> {
             .join("Installer")
             .join("vswhere.exe");
         if vswhere.exists() {
-            if let Ok(output) = Command::new(vswhere)
-                .args([
-                    "-latest",
-                    "-products",
-                    "*",
-                    "-requires",
-                    "Microsoft.Component.MSBuild",
-                    "-find",
-                    "MSBuild\\**\\Bin\\MSBuild.exe",
-                ])
-                .output()
-            {
-                if output.status.success() {
-                    let path = String::from_utf8_lossy(&output.stdout)
-                        .lines()
-                        .next()
-                        .unwrap_or_default()
-                        .trim()
-                        .to_owned();
-                    if !path.is_empty() {
-                        return Some(PathBuf::from(path));
+            for mode in [["-latest"], ["-all"]] {
+                if let Ok(output) = Command::new(&vswhere)
+                    .args(mode)
+                    .args([
+                        "-products",
+                        "*",
+                        "-requires",
+                        "Microsoft.Component.MSBuild",
+                        "-find",
+                        "MSBuild\\**\\Bin\\MSBuild.exe",
+                    ])
+                    .output()
+                {
+                    if output.status.success() {
+                        let stdout = String::from_utf8_lossy(&output.stdout);
+                        if let Some(path) = stdout
+                            .lines()
+                            .map(str::trim)
+                            .find(|line| !line.is_empty() && std::path::Path::new(line).exists())
+                        {
+                            return Some(PathBuf::from(path));
+                        }
                     }
                 }
             }

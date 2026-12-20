@@ -9,3 +9,6 @@ rust-version.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.28"
+windows-sys = { version = "0.59", features = [
+    "Win32_System_Threading",
+] }

@@ -2,6 +2,63 @@
 
 FxSound is a digital audio program built for Windows PC's. The background processing, built on a high-fidelity audio engine, acts as a sort of digital soundcard for your system. This means that your signals will have the clean passthrough when FxSound is active. There are active effects for shaping and boosting your sound's volume, timbre, and equalization included on top of this clean processing, allowing you to customize and enhance your sound.
 
+## RustySound (`rust-edition`) — Confronto con FxSound 1.2.16.0
+
+Questa branch contiene la migrazione Windows x64 in Rust (`rustysound-app.exe`): interfaccia nativa Win32 (senza JUCE) + motore live WASAPI loopback + collegamento al DSP C++ originale `DfxDsp` di FxSound.
+
+### Benchmark locale
+
+Misurato sulla stessa macchina Windows x64 (3 avvii per ciascuna app, mediana, finestra aperta e motore audio attivo, confronto tra `C:\Program Files\FxSound LLC\FxSound\FxSound.exe` **v1.2.16.0** e `target\release\rustysound-app.exe`):
+
+| Metrica | FxSound 1.2.16.0 | RustySound | Differenza |
+|---|---:|---:|---:|
+| **Eseguibile su disco** | 3.66 MB (3 747.5 KB) | **0.48 MB (496.5 KB)** | **−3.18 MB (−86.8%, ~7.5× più piccolo)** |
+| **Cartella installata** | 91.23 MB* | ~0.5 MB (solo exe) | −90.7 MB |
+| **Avvio finestra (mediana, a caldo)** | 93 ms | **79 ms** | **−14 ms (−15.1%, ~1.18× più veloce)** |
+| **Avvio finestra (1° run osservato)** | 240 ms | **93 ms** | −147 ms (~2.6× più veloce) |
+| **RAM — Working Set (mediana)** | 28.21 MB | **23.02 MB** | **−5.19 MB (−18.4%)** |
+| **RAM — Private Bytes (mediana)** | 15.64 MB | **12.96 MB** | **−2.68 MB (−17.1%)** |
+| **Thread** | 12 | **5** | **−7 (−58.3%)** |
+| **Handle** | 326 | **239** | **−87 (−26.7%)** |
+| **CPU idle (su 3 s, mediana)** | 0% | 0% | pari (picchi minimi 0.09–0.17%) |
+
+*\*I 91.23 MB della cartella di FxSound includono soprattutto font multilingua (~80 MB), `fxmcp.exe` (6.4 MB), `updater.exe` (1.6 MB) e `fxdiag.exe`.*
+
+```mermaid
+xychart-beta
+    title "Memoria e dimensione eseguibile (MB, più basso è meglio)"
+    x-axis ["Exe Fx", "Exe Rust", "Working Set Fx", "Working Set Rust", "Private Fx", "Private Rust"]
+    y-axis "MB" 0 --> 32
+    bar [3.66, 0.48, 28.21, 23.02, 15.64, 12.96]
+```
+
+```mermaid
+xychart-beta
+    title "Avvio finestra — mediana a caldo e 1° avvio (ms, più basso è meglio)"
+    x-axis ["Mediana Fx", "Mediana Rust", "1° avvio Fx", "1° avvio Rust"]
+    y-axis "ms" 0 --> 260
+    bar [93, 79, 240, 93]
+```
+
+```mermaid
+xychart-beta
+    title "Thread e Handle (più basso è meglio)"
+    x-axis ["Thread Fx", "Thread Rust", "Handle Fx", "Handle Rust"]
+    y-axis "Conteggio" 0 --> 350
+    bar [12, 5, 326, 239]
+```
+
+> **Nota metodologica:** misure ottenute su 3 avvii brevi in idle/finestra aperta. Il grosso della RAM residua di RustySound deriva dal motore C++ originale `DfxDsp`, linkato per mantenere la stessa resa sonora di FxSound. Non sono ancora stati eseguiti test di lunga durata (2+ ore) né benchmark con riproduzione continua identica secondo il protocollo completo in [docs/RUST_EDITION_PLAN.md](docs/RUST_EDITION_PLAN.md).
+
+### Avvio rapido (Rust Edition)
+
+```powershell
+cargo build --workspace --release
+.\target\release\rustysound-app.exe
+```
+
+Opzioni utili: `--no-autostart`, `--headless`, `--dsp-self-test`, `--original-dsp-self-test`, `--audio-smoke-test`. Dettagli in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) e [docs/BUILDING_WINDOWS.md](docs/BUILDING_WINDOWS.md).
+
 ## General Information
 * Website: https://www.fxsound.com
 * Installer: https://download.fxsound.com/fxsoundlatest
