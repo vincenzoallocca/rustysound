@@ -42,8 +42,14 @@ fn check_audio_route(selected_output_id: Option<&str>) -> Result<(), String> {
         .map_err(|error| format!("WASAPI enumeration failed: {error:?}"))?;
     let route = rustysound_audio::FxSoundRoutePlan::resolve(&devices, selected_output_id)
         .map_err(|error| format!("FxSound route cannot be resolved safely: {error:?}"))?;
-    println!("FxSound loopback capture endpoint: {}", route.loopback_capture_endpoint_id);
-    println!("Physical render endpoint: {}", route.physical_render_endpoint_id);
+    println!(
+        "FxSound loopback capture endpoint: {}",
+        route.loopback_capture_endpoint_id
+    );
+    println!(
+        "Physical render endpoint: {}",
+        route.physical_render_endpoint_id
+    );
     println!("Route check only: no audio stream was opened or modified.");
     Ok(())
 }
