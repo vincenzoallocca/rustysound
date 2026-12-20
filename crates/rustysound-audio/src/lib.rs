@@ -216,8 +216,7 @@ impl FxSoundRoutePlan {
         selected_output_id: Option<&str>,
     ) -> Result<Self, FxSoundRouteError> {
         let mut virtual_endpoints = devices.iter().filter(|device| {
-            device.direction == AudioDeviceDirection::Render
-                && device.is_fxsound_virtual_driver
+            device.direction == AudioDeviceDirection::Render && device.is_fxsound_virtual_driver
         });
         let virtual_endpoint = virtual_endpoints
             .next()
@@ -539,11 +538,7 @@ mod tests {
         }
     }
 
-    fn endpoint(
-        id: &str,
-        direction: AudioDeviceDirection,
-        is_virtual: bool,
-    ) -> AudioDevice {
+    fn endpoint(id: &str, direction: AudioDeviceDirection, is_virtual: bool) -> AudioDevice {
         AudioDevice {
             id: id.to_owned(),
             name: id.to_owned(),
