@@ -185,6 +185,84 @@ pub enum AudioDeviceError {
     Wasapi(String),
 }
 
+/// Resolved FxSound routing topology.
+///
+/// FxSound captures the virtual *render* endpoint in loopback mode, runs the
+/// DSP, then renders to a physical output endpoint. These are deliberately
+/// distinct IDs to prevent accidental loopback-to-self feedback.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FxSoundRoutePlan {
+    pub loopback_capture_endpoint_id: String,
+    pub physical_render_endpoint_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FxSoundRouteError {
+    NoVirtualRenderEndpoint,
+    MultipleVirtualRenderEndpoints,
+    NoPhysicalRenderEndpoint,
+    AmbiguousPhysicalRenderEndpoint,
+    SelectedOutputNotFound,
+    SelectedOutputIsNotRender,
+    SelectedOutputIsVirtual,
+}
+
+impl FxSoundRoutePlan {
+    /// Resolve the virtual FxSound render endpoint and a physical render
+    /// endpoint. If more than one physical endpoint exists, the caller must
+    /// supply an explicit endpoint ID; never guess based on enumeration order.
+    pub fn resolve(
+        devices: &[AudioDevice],
+        selected_output_id: Option<&str>,
+    ) -> Result<Self, FxSoundRouteError> {
+        let mut virtual_endpoints = devices.iter().filter(|device| {
+            device.direction == AudioDeviceDirection::Render
+                && device.is_fxsound_virtual_driver
+        });
+        let virtual_endpoint = virtual_endpoints
+            .next()
+            .ok_or(FxSoundRouteError::NoVirtualRenderEndpoint)?;
+        if virtual_endpoints.next().is_some() {
+            return Err(FxSoundRouteError::MultipleVirtualRenderEndpoints);
+        }
+
+        let physical_endpoint = if let Some(selected_id) = selected_output_id {
+            let selected = devices
+                .iter()
+                .find(|device| device.id == selected_id)
+                .ok_or(FxSoundRouteError::SelectedOutputNotFound)?;
+            if selected.direction != AudioDeviceDirection::Render {
+                return Err(FxSoundRouteError::SelectedOutputIsNotRender);
+            }
+            if selected.is_fxsound_virtual_driver {
+                return Err(FxSoundRouteError::SelectedOutputIsVirtual);
+            }
+            selected
+        } else {
+            let mut physical_endpoints = devices.iter().filter(|device| {
+                device.direction == AudioDeviceDirection::Render
+                    && !device.is_fxsound_virtual_driver
+            });
+            let first = physical_endpoints
+                .next()
+                .ok_or(FxSoundRouteError::NoPhysicalRenderEndpoint)?;
+            if physical_endpoints.next().is_some() {
+                return Err(FxSoundRouteError::AmbiguousPhysicalRenderEndpoint);
+            }
+            first
+        };
+
+        if virtual_endpoint.id == physical_endpoint.id {
+            return Err(FxSoundRouteError::SelectedOutputIsVirtual);
+        }
+
+        Ok(Self {
+            loopback_capture_endpoint_id: virtual_endpoint.id.clone(),
+            physical_render_endpoint_id: physical_endpoint.id.clone(),
+        })
+    }
+}
+
 #[cfg(windows)]
 struct WasapiComApartmentGuard;
 
@@ -459,6 +537,64 @@ mod tests {
             channels: 2,
             frames_per_buffer: 480,
         }
+    }
+
+    fn endpoint(
+        id: &str,
+        direction: AudioDeviceDirection,
+        is_virtual: bool,
+    ) -> AudioDevice {
+        AudioDevice {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            direction,
+            is_default: false,
+            is_fxsound_virtual_driver: is_virtual,
+            sample_rate_hz: 48_000,
+            channels: 2,
+            bits_per_sample: 32,
+            block_align_bytes: 8,
+            sample_type: "Float".to_owned(),
+        }
+    }
+
+    #[test]
+    fn route_plan_uses_virtual_loopback_and_distinct_physical_output() {
+        let devices = [
+            endpoint("fxsound", AudioDeviceDirection::Render, true),
+            endpoint("speakers", AudioDeviceDirection::Render, false),
+            endpoint("microphone", AudioDeviceDirection::Capture, false),
+        ];
+        let route = FxSoundRoutePlan::resolve(&devices, None).unwrap();
+        assert_eq!(route.loopback_capture_endpoint_id, "fxsound");
+        assert_eq!(route.physical_render_endpoint_id, "speakers");
+    }
+
+    #[test]
+    fn route_plan_requires_explicit_choice_when_multiple_outputs_exist() {
+        let devices = [
+            endpoint("fxsound", AudioDeviceDirection::Render, true),
+            endpoint("speakers", AudioDeviceDirection::Render, false),
+            endpoint("headphones", AudioDeviceDirection::Render, false),
+        ];
+        assert_eq!(
+            FxSoundRoutePlan::resolve(&devices, None),
+            Err(FxSoundRouteError::AmbiguousPhysicalRenderEndpoint)
+        );
+        let route = FxSoundRoutePlan::resolve(&devices, Some("headphones")).unwrap();
+        assert_eq!(route.physical_render_endpoint_id, "headphones");
+    }
+
+    #[test]
+    fn route_plan_rejects_virtual_output_to_prevent_feedback() {
+        let devices = [
+            endpoint("fxsound", AudioDeviceDirection::Render, true),
+            endpoint("speakers", AudioDeviceDirection::Render, false),
+        ];
+        assert_eq!(
+            FxSoundRoutePlan::resolve(&devices, Some("fxsound")),
+            Err(FxSoundRouteError::SelectedOutputIsVirtual)
+        );
     }
 
     #[test]
