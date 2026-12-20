@@ -37,8 +37,30 @@ fn print_audio_devices() -> Result<(), rustysound_audio::AudioDeviceError> {
     Ok(())
 }
 
+fn check_audio_route(selected_output_id: Option<&str>) -> Result<(), String> {
+    let devices = rustysound_audio::enumerate_audio_devices()
+        .map_err(|error| format!("WASAPI enumeration failed: {error:?}"))?;
+    let route = rustysound_audio::FxSoundRoutePlan::resolve(&devices, selected_output_id)
+        .map_err(|error| format!("FxSound route cannot be resolved safely: {error:?}"))?;
+    println!("FxSound loopback capture endpoint: {}", route.loopback_capture_endpoint_id);
+    println!("Physical render endpoint: {}", route.physical_render_endpoint_id);
+    println!("Route check only: no audio stream was opened or modified.");
+    Ok(())
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
+
+    if arguments.iter().any(|argument| argument == "--route-check") {
+        let selected_output_id = arguments
+            .iter()
+            .find_map(|argument| argument.strip_prefix("--output-id="));
+        if let Err(error) = check_audio_route(selected_output_id) {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+        return;
+    }
 
     if arguments
         .iter()
