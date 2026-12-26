@@ -35,7 +35,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
  // This sets the size of allocated signal buffers, per input, so for a stereo signal the buffer is twice this size.
  // Up through DFX 9.301 this was set to 65536L, but "smart" buffer handling allowed us to set this to a smaller size.
-#define DAW_MAX_BUFFER_SIZE 16384L
+ // dfxpUniversalModifySamples() splits larger buffers, and a 10 ms packet is at most 1920 sample sets at 192 kHz.
+#define DAW_MAX_BUFFER_SIZE 4096L
 
  // Maximum supported internal (ie used for internal processing) and external
  // (ie used by application in calls to us) sampling rates.

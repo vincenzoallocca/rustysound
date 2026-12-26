@@ -150,25 +150,31 @@ int dfxp_ComLoadAndRun(PT_HANDLE *hp_dfxp)
 
 	if( cast_handle->num_channels_out >= 2 )
 	{
-		// Front and rear channels as stereo
+		// Each load allocates about 1.6 MB of delay memory, so only load the engines that
+		// dfxpModifyRealtypeSamples() runs for this channel count.
+		// Front, rear and side channels as stereo
 		if (comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_front, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
 										stereo_flag, (short)DFXP_DSP_INTERNAL_BIT_WIDTH) != OKAY)
 			return(NOT_OKAY);
 
-		if (comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_rear, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
+		if (cast_handle->num_channels_out >= 4 &&
+			comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_rear, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
 										stereo_flag, (short)DFXP_DSP_INTERNAL_BIT_WIDTH) != OKAY)
 			return(NOT_OKAY);
 
-		if (comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_side, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
+		if (cast_handle->num_channels_out >= 8 &&
+			comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_side, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
 										stereo_flag, (short)DFXP_DSP_INTERNAL_BIT_WIDTH) != OKAY)
 			return(NOT_OKAY);
 
 		// Center and Subwoofer as mono
-		if (comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_center, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
+		if (cast_handle->num_channels_out >= 6 &&
+			comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_center, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
 										IS_FALSE, (short)DFXP_DSP_INTERNAL_BIT_WIDTH) != OKAY)
 			return(NOT_OKAY);
 
-		if (comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_subwoofer, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
+		if (cast_handle->num_channels_out >= 6 &&
+			comSoftDspLoadAndRunNonShared(cast_handle->com_hdl_subwoofer, DFXP_DSP_FUNCTION_NAME, cast_handle->internal_sampling_freq, 
 										IS_FALSE, (short)DFXP_DSP_INTERNAL_BIT_WIDTH) != OKAY)
 			return(NOT_OKAY);
 	}
@@ -1342,11 +1348,14 @@ int dfxp_LexCommunicateSize(PT_HANDLE *hp_dfxp)
 	/* After roomsize has been sent, we need to make the DSP reinitialize all the memory pointers. */
 	if (comMemReInitialize(cast_handle->com_hdl_front, cast_handle->internal_sampling_freq) != OKAY)
 		return(NOT_OKAY);
-	if (comMemReInitialize(cast_handle->com_hdl_rear, cast_handle->internal_sampling_freq) != OKAY)
+	if (cast_handle->num_channels_out >= 4 &&
+		comMemReInitialize(cast_handle->com_hdl_rear, cast_handle->internal_sampling_freq) != OKAY)
 		return(NOT_OKAY);
-	if (comMemReInitialize(cast_handle->com_hdl_side, cast_handle->internal_sampling_freq) != OKAY)
+	if (cast_handle->num_channels_out >= 8 &&
+		comMemReInitialize(cast_handle->com_hdl_side, cast_handle->internal_sampling_freq) != OKAY)
 		return(NOT_OKAY);
-	if (comMemReInitialize(cast_handle->com_hdl_center, cast_handle->internal_sampling_freq) != OKAY)
+	if (cast_handle->num_channels_out >= 6 &&
+		comMemReInitialize(cast_handle->com_hdl_center, cast_handle->internal_sampling_freq) != OKAY)
 		return(NOT_OKAY);
 
 	return(OKAY);
