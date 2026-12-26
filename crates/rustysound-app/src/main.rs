@@ -130,6 +130,11 @@ impl OriginalDfxProcessor {
         if prev.is_none() || force {
             let _ = self.dsp.set_num_eq_bands(rustysound_core::EQ_BANDS);
         }
+        for (band, frequency_hz) in next.equalizer_hz.iter().copied().enumerate() {
+            if force || prev.is_none_or(|p| p.equalizer_hz[band] != frequency_hz) {
+                let _ = self.dsp.set_eq_band_frequency_hz(band, frequency_hz);
+            }
+        }
         for (band, gain_db) in next.equalizer_db.iter().copied().enumerate() {
             if force || prev.is_none_or(|p| (p.equalizer_db[band] - gain_db).abs() > 1e-4) {
                 let _ = self.dsp.set_eq_band_gain_db(band, gain_db);

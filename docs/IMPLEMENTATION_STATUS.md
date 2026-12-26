@@ -36,6 +36,8 @@ routing through the original FxSound `DfxDsp` C++ engine and a native Win32 UI.
   - Minimize goes to the tray; the tray menu has Open, Effects and Exit.
   - A second start brings the running window to the front.
   - Windows high contrast mode falls back to system drawing.
+- The 13 original FxSound factory presets, including their band frequencies. A test
+  compares them with the `.fac` files in `Installer/Resources/Factsoft`.
 - Durable INI settings (`%APPDATA%\RustySound\settings.ini`) covering effects,
   5 FxSound knobs, 10-band EQ, preamp, selected preset, output device, and
   `auto_start`.

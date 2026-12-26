@@ -6,7 +6,7 @@ use crate::paint::{
     DISABLED, MUTED, TEXT,
 };
 use crate::{UiBackend, UiDeviceItem};
-use rustysound_core::{AppSettings, SettingsStore, BUILT_IN_PRESETS, EQ_BANDS, EQ_BAND_LABELS};
+use rustysound_core::{AppSettings, SettingsStore, BUILT_IN_PRESETS, EQ_BANDS};
 use std::cell::{Cell, RefCell};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
@@ -157,6 +157,7 @@ struct State {
     fx: [(HWND, HWND); 5],
     master: (HWND, HWND),
     eq: [(HWND, HWND); EQ_BANDS],
+    eq_names: [HWND; EQ_BANDS],
     shown: [String; 3],
     /// Curve and preset name to bring back after "Reset".
     before_reset: Option<([f32; EQ_BANDS], String)>,
@@ -357,15 +358,10 @@ impl State {
             rect(400, 170, 200, 22),
             Font::Section,
         )?;
-        for (band, name) in EQ_BAND_LABELS.into_iter().enumerate() {
+        for band in 0..EQ_BANDS {
             let x = 398 + band as i32 * 44;
-            self.label(
-                name,
-                MUTED_CARD,
-                SS_CENTER,
-                rect(x, 412, 44, 18),
-                Font::Small,
-            )?;
+            self.eq_names[band] =
+                self.label("", MUTED_CARD, SS_CENTER, rect(x, 412, 44, 18), Font::Small)?;
             self.eq[band] = (
                 self.slider(
                     ID_EQ + band,
@@ -554,6 +550,14 @@ impl State {
             );
             set_text(label, &format!("{gain:+.1}"));
         }
+        for (label, hz) in self.eq_names.into_iter().zip(settings.equalizer_hz) {
+            let text = match hz {
+                ..1_000.0 => format!("{} Hz", hz.round()),
+                ..10_000.0 => format!("{:.1} kHz", hz / 1_000.0),
+                _ => format!("{:.0} kHz", hz / 1_000.0),
+            };
+            set_text(label, &text);
+        }
         let preset = BUILT_IN_PRESETS
             .iter()
             .position(|preset| preset.name == settings.selected_preset)
@@ -738,8 +742,8 @@ impl State {
                     }
                     self.settings.apply_preset(preset.name);
                 } else if let (false, Some(custom)) = (is_custom, &self.custom) {
-                    self.settings.effects.master_gain_db = custom.effects.master_gain_db;
                     self.settings.fx = custom.fx;
+                    self.settings.equalizer_hz = custom.equalizer_hz;
                     self.settings.equalizer_db = custom.equalizer_db;
                     self.settings.selected_preset = custom.selected_preset.clone();
                 }
@@ -794,17 +798,22 @@ impl State {
                 (target, position)
             }
         };
-        // A plain click ends with TB_ENDTRACK too; only a real change makes it "Custom".
-        if (*target - value).abs() > 0.01 {
+        // A plain click ends with TB_ENDTRACK too, and presets hold finer values than the
+        // slider shows; only a real change makes it "Custom".
+        if (*target * 10.0).round() != (value * 10.0).round() {
             *target = value;
-            settings.selected_preset = "Custom".to_owned();
+            if id != ID_MASTER_GAIN {
+                settings.selected_preset = "Custom".to_owned();
+            }
             if self.before_reset.take().is_some() {
                 set_text(self.reset, "Reset");
             }
             // Windows only repaints around the thumb, but the filled part changes too.
             InvalidateRect(slider, null(), 0);
             self.backend.apply_settings(&self.settings);
-            self.select_preset(BUILT_IN_PRESETS.len());
+            if id != ID_MASTER_GAIN {
+                self.select_preset(BUILT_IN_PRESETS.len());
+            }
             match id {
                 ID_MASTER_GAIN => set_text(self.master.1, &format!("{value:+.1} dB")),
                 ID_EQ.. => set_text(self.eq[id - ID_EQ].1, &format!("{value:+.1}")),
@@ -1285,6 +1294,7 @@ pub fn run(settings: AppSettings, backend: Box<dyn UiBackend>) -> Result<(), Str
             fx: [none; 5],
             master: none,
             eq: [none; EQ_BANDS],
+            eq_names: [null_mut(); EQ_BANDS],
             shown: Default::default(),
             before_reset: None,
             custom: None,

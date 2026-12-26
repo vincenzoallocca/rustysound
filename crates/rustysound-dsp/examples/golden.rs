@@ -23,7 +23,7 @@ fn main() {
         (48_000, 4),
         (192_000, 2),
     ] {
-        for preset in ["Flat", "Rock", "Bass Boost"] {
+        for preset in ["Default", "General", "Bass Boost"] {
             let mut settings = rustysound_core::AppSettings::default();
             assert!(settings.apply_preset(preset));
             dsp.set_signal_format_with_retry(32, channels, rate, 32, 3)

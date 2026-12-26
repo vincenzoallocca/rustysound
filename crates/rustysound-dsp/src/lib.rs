@@ -255,6 +255,11 @@ mod original_dfx {
         fn rustysound_dfx_set_effect_value(instance: *mut c_void, effect: i32, value: f32);
         fn rustysound_dfx_set_master_gain(instance: *mut c_void, gain_db: f32);
         fn rustysound_dfx_set_eq_band(instance: *mut c_void, band: i32, gain_db: f32);
+        fn rustysound_dfx_set_eq_band_frequency(
+            instance: *mut c_void,
+            band: i32,
+            frequency_hz: f32,
+        );
         fn rustysound_dfx_set_num_bands(instance: *mut c_void, num_bands: i32);
         fn rustysound_dfx_get_num_eq_bands(instance: *mut c_void) -> i32;
         fn rustysound_dfx_get_eq_band_frequency(instance: *mut c_void, band: i32) -> f32;
@@ -358,6 +363,9 @@ mod original_dfx {
             self.set_master_gain_db(settings.effects.master_gain_db)?;
             for (effect, value) in settings.fx.as_array().into_iter().enumerate() {
                 self.set_effect_value(effect, value)?;
+            }
+            for (band, frequency_hz) in settings.equalizer_hz.iter().copied().enumerate() {
+                self.set_eq_band_frequency_hz(band, frequency_hz)?;
             }
             for (band, gain_db) in settings.equalizer_db.iter().copied().enumerate() {
                 self.set_eq_band_gain_db(band, gain_db)?;
@@ -485,6 +493,24 @@ mod original_dfx {
             Ok(())
         }
 
+        pub fn set_eq_band_frequency_hz(
+            &mut self,
+            band: usize,
+            frequency_hz: f32,
+        ) -> Result<(), OriginalDfxError> {
+            if band >= rustysound_core::EQ_BANDS || !(20.0..=20_000.0).contains(&frequency_hz) {
+                return Err(OriginalDfxError::InvalidEffect);
+            }
+            unsafe {
+                rustysound_dfx_set_eq_band_frequency(
+                    self.instance.as_ptr(),
+                    band as i32,
+                    frequency_hz,
+                )
+            };
+            Ok(())
+        }
+
         pub fn set_eq_band_gain_db(
             &mut self,
             band: usize,
@@ -561,7 +587,7 @@ mod tests {
     #[test]
     fn application_settings_configure_the_dsp_chain() {
         let mut settings = rustysound_core::AppSettings::default();
-        assert!(settings.apply_preset("Vocal"));
+        assert!(settings.apply_preset("Voice"));
         let mut dsp = DspProcessor::new(48_000, 2).unwrap();
         dsp.configure(&settings).unwrap();
         assert!(dsp.is_enabled());

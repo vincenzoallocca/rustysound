@@ -7,10 +7,9 @@ use std::path::{Path, PathBuf};
 pub const PROJECT_NAME: &str = "RustySound";
 pub const EQ_BANDS: usize = 10;
 
-/// Labels matching FxSound's default 10-band graphic EQ center frequencies.
-pub const EQ_BAND_LABELS: [&str; EQ_BANDS] = [
-    "63 Hz", "116 Hz", "214 Hz", "397 Hz", "735 Hz", "1.4 kHz", "2.5 kHz", "4.7 kHz", "8.6 kHz",
-    "16 kHz",
+/// DfxDsp's own band centers, used by settings saved before presets carried theirs.
+const ENGINE_EQ_HZ: [f32; EQ_BANDS] = [
+    62.5, 115.734, 214.311, 396.85, 734.867, 1360.79, 2519.84, 4666.12, 8640.48, 16000.0,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -66,6 +65,7 @@ impl Default for EffectSettings {
 pub struct AppSettings {
     pub effects: EffectSettings,
     pub fx: FxEffectValues,
+    pub equalizer_hz: [f32; EQ_BANDS],
     pub equalizer_db: [f32; EQ_BANDS],
     pub selected_preset: String,
     pub output_device_id: Option<String>,
@@ -78,8 +78,9 @@ impl Default for AppSettings {
         Self {
             effects: EffectSettings::default(),
             fx: FxEffectValues::ZERO,
+            equalizer_hz: BUILT_IN_PRESETS[BUILT_IN_PRESETS.len() - 1].equalizer_hz,
             equalizer_db: [0.0; EQ_BANDS],
-            selected_preset: "Flat".to_owned(),
+            selected_preset: "Default".to_owned(),
             output_device_id: None,
             output_device_name: None,
             auto_start: true,
@@ -90,66 +91,130 @@ impl Default for AppSettings {
 #[derive(Debug, Clone, Copy)]
 pub struct BuiltInPreset {
     pub name: &'static str,
-    pub preamp_db: f32,
     pub fx: FxEffectValues,
+    pub equalizer_hz: [f32; EQ_BANDS],
     pub equalizer_db: [f32; EQ_BANDS],
 }
 
-pub const BUILT_IN_PRESETS: [BuiltInPreset; 5] = [
+/// `effects` are the 0..=127 steps stored in the .fac files, in [`FxEffectValues`] order.
+const fn preset(
+    name: &'static str,
+    effects: [u8; 5],
+    equalizer_hz: [f32; EQ_BANDS],
+    equalizer_db: [f32; EQ_BANDS],
+) -> BuiltInPreset {
+    const fn knob(step: u8) -> f32 {
+        step as f32 / 127.0 * 10.0
+    }
     BuiltInPreset {
-        name: "Flat",
-        preamp_db: 0.0,
-        fx: FxEffectValues::ZERO,
-        equalizer_db: [0.0; EQ_BANDS],
-    },
-    BuiltInPreset {
-        name: "Bass Boost",
-        preamp_db: -2.0,
+        name,
         fx: FxEffectValues {
-            clarity: 2.0,
-            ambience: 0.0,
-            surround: 1.0,
-            dynamic_boost: 3.0,
-            bass_boost: 6.0,
+            clarity: knob(effects[0]),
+            ambience: knob(effects[1]),
+            surround: knob(effects[2]),
+            dynamic_boost: knob(effects[3]),
+            bass_boost: knob(effects[4]),
         },
-        equalizer_db: [5.0, 4.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-    },
-    BuiltInPreset {
-        name: "Vocal",
-        preamp_db: -1.0,
-        fx: FxEffectValues {
-            clarity: 5.0,
-            ambience: 1.0,
-            surround: 0.0,
-            dynamic_boost: 3.0,
-            bass_boost: 0.0,
-        },
-        equalizer_db: [-2.0, -1.0, 0.0, 1.0, 3.0, 4.0, 3.0, 1.0, 0.0, -1.0],
-    },
-    BuiltInPreset {
-        name: "Treble",
-        preamp_db: -1.0,
-        fx: FxEffectValues {
-            clarity: 6.0,
-            ambience: 2.0,
-            surround: 1.0,
-            dynamic_boost: 2.0,
-            bass_boost: 0.0,
-        },
-        equalizer_db: [0.0, 0.0, -1.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0],
-    },
-    BuiltInPreset {
-        name: "Rock",
-        preamp_db: -2.0,
-        fx: FxEffectValues {
-            clarity: 4.0,
-            ambience: 1.5,
-            surround: 2.0,
-            dynamic_boost: 4.0,
-            bass_boost: 3.5,
-        },
-        equalizer_db: [4.0, 3.0, 1.0, -1.0, -2.0, 0.0, 2.0, 3.0, 3.0, 2.0],
-    },
+        equalizer_hz,
+        equalizer_db,
+    }
+}
+
+/// FxSound's factory presets, unchanged and in the order FxSound lists them
+/// (`Installer/Resources/Factsoft`). Like there, they leave the master gain alone.
+#[rustfmt::skip]
+pub const BUILT_IN_PRESETS: [BuiltInPreset; 13] = [
+    // 1.fac
+    preset(
+        "General",
+        [50, 0, 20, 60, 60],
+        [62.5, 115.0, 250.0, 450.0, 630.0, 1250.0, 2700.0, 5300.0, 7500.0, 13000.0],
+        [0.0, 0.0, 1.0, 2.0, 0.0, -1.0, 0.0, -1.0, -2.0, 0.0],
+    ),
+    // 10.fac
+    preset(
+        "Movies",
+        [60, 0, 50, 85, 35],
+        [62.5, 115.734, 250.0, 396.85, 734.867, 1360.79, 2519.84, 5350.0, 8640.48, 13800.0],
+        [0.0, 0.0, 2.0, 0.0, 2.0, 2.0, 1.0, -1.0, 0.0, 2.0],
+    ),
+    // 11.fac
+    preset(
+        "TV",
+        [50, 20, 50, 60, 45],
+        [62.5, 115.734, 250.0, 396.85, 734.867, 1360.79, 2519.84, 5350.0, 8640.48, 13800.0],
+        [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, -1.0, -1.0, 2.0],
+    ),
+    // 12.fac
+    preset(
+        "Transcription",
+        [100, 0, 0, 115, 75],
+        [62.5, 86.0, 250.0, 293.0, 615.0, 1320.0, 3430.0, 4630.0, 6360.0, 11770.0],
+        [0.0, -12.0, 7.0, 2.0, -1.0, 7.0, 0.0, 10.0, 3.0, -12.0],
+    ),
+    // 2.fac
+    preset(
+        "Music",
+        [50, 35, 35, 20, 60],
+        [62.5, 110.0, 250.0, 370.0, 650.0, 1200.0, 2130.0, 4550.0, 6850.0, 16000.0],
+        [0.0, 2.0, 2.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 2.0],
+    ),
+    // 3.fac
+    preset(
+        "Voice",
+        [72, 0, 0, 95, 0],
+        [62.5, 115.734, 214.311, 396.85, 734.867, 1360.79, 3430.8, 5250.0, 6300.0, 11770.0],
+        [0.0, -4.0, -2.0, 2.0, 4.0, 5.0, 3.0, 3.0, 5.0, -11.0],
+    ),
+    // 4.fac
+    preset(
+        "Volume Boost",
+        [32, 0, 20, 103, 35],
+        [62.5, 101.0, 240.0, 396.85, 734.867, 1360.79, 2519.84, 4670.0, 11760.0, 16000.0],
+        [0.0, 3.0, 2.0, 2.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0],
+    ),
+    // 5.fac
+    preset(
+        "Gaming",
+        [35, 0, 0, 85, 35],
+        [62.5, 128.75, 238.311, 444.0, 805.0, 1360.79, 2519.84, 4400.12, 7930.48, 12570.0],
+        [0.0, 0.0, 2.0, 2.0, 2.0, 0.0, -1.0, -1.0, 2.0, 2.0],
+    ),
+    // 6.fac
+    preset(
+        "Classic Processing",
+        [60, 60, 35, 60, 70],
+        [62.5, 115.734, 214.311, 396.85, 734.867, 1360.79, 2519.84, 4666.12, 8640.48, 13500.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ),
+    // 7.fac
+    preset(
+        "Light Processing",
+        [25, 35, 0, 5, 20],
+        [62.5, 115.734, 214.311, 396.85, 734.867, 1360.79, 2519.84, 4666.12, 8640.48, 13600.0],
+        [0.0, -1.0, 1.0, 1.0, -1.0, -1.0, -2.0, -1.0, -1.0, 1.0],
+    ),
+    // 8.fac
+    preset(
+        "Bass Boost",
+        [30, 35, 35, 20, 75],
+        [62.5, 98.0, 158.3, 345.0, 541.867, 1170.0, 2519.84, 4666.12, 8640.48, 14650.0],
+        [0.0, 3.0, 3.0, 2.0, 1.0, -1.0, -1.0, -1.0, -1.0, 0.0],
+    ),
+    // 9.fac
+    preset(
+        "Streaming Video",
+        [35, 0, 35, 54, 35],
+        [62.5, 115.734, 214.311, 396.85, 734.867, 1360.79, 2519.84, 5350.0, 8640.48, 13800.0],
+        [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, -1.0, 0.0, 2.0],
+    ),
+    // Default.fac
+    preset(
+        "Default",
+        [0, 0, 0, 0, 0],
+        [62.5, 121.5, 225.0, 416.5, 770.5, 1425.0, 2645.0, 4895.0, 9060.0, 13885.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ),
 ];
 
 impl AppSettings {
@@ -157,8 +222,8 @@ impl AppSettings {
         let Some(preset) = BUILT_IN_PRESETS.iter().find(|preset| preset.name == name) else {
             return false;
         };
-        self.effects.master_gain_db = preset.preamp_db;
         self.fx = preset.fx;
+        self.equalizer_hz = preset.equalizer_hz;
         self.equalizer_db = preset.equalizer_db;
         self.selected_preset = preset.name.to_owned();
         true
@@ -181,6 +246,9 @@ impl AppSettings {
         for (index, gain) in self.equalizer_db.iter().enumerate() {
             output.push_str(&format!("band{}={}\n", index + 1, gain));
         }
+        for (index, frequency) in self.equalizer_hz.iter().enumerate() {
+            output.push_str(&format!("freq{}={}\n", index + 1, frequency));
+        }
         output.push_str("\n[audio]\n");
         if let Some(id) = &self.output_device_id {
             output.push_str(&format!(
@@ -198,7 +266,10 @@ impl AppSettings {
     }
 
     pub fn from_ini(input: &str) -> Self {
-        let mut settings = Self::default();
+        let mut settings = Self {
+            equalizer_hz: ENGINE_EQ_HZ,
+            ..Self::default()
+        };
         let mut section = "";
 
         for line in input.lines().map(str::trim) {
@@ -274,8 +345,29 @@ impl AppSettings {
                         }
                     }
                 }
+                ("eq", _) if key.starts_with("freq") => {
+                    if let (Ok(index), Ok(parsed)) =
+                        (key[4..].parse::<usize>(), value.parse::<f32>())
+                    {
+                        if (1..=EQ_BANDS).contains(&index) && (20.0..=20_000.0).contains(&parsed) {
+                            settings.equalizer_hz[index - 1] = parsed;
+                        }
+                    }
+                }
                 _ => {}
             }
+        }
+
+        // Version 0.1 had its own presets: "Flat" is now "Default", and a mix saved
+        // under a name that has other values today is kept as the user's own.
+        let changed = BUILT_IN_PRESETS.iter().any(|preset| {
+            preset.name == settings.selected_preset
+                && (preset.fx != settings.fx || preset.equalizer_db != settings.equalizer_db)
+        });
+        if changed {
+            settings.selected_preset = "Custom".to_owned();
+        } else if settings.selected_preset == "Flat" {
+            settings.apply_preset("Default");
         }
         settings
     }
@@ -318,7 +410,12 @@ impl SettingsStore {
     pub fn load(&self) -> io::Result<AppSettings> {
         match fs::read_to_string(&self.path) {
             Ok(contents) => Ok(AppSettings::from_ini(&contents)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(AppSettings::default()),
+            // First start: begin with "General", like FxSound.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let mut settings = AppSettings::default();
+                settings.apply_preset(BUILT_IN_PRESETS[0].name);
+                Ok(settings)
+            }
             Err(error) => Err(error),
         }
     }
@@ -366,8 +463,46 @@ mod tests {
         let mut settings = AppSettings::default();
         assert!(settings.apply_preset("Bass Boost"));
         assert_eq!(settings.selected_preset, "Bass Boost");
-        assert_eq!(settings.equalizer_db[0], 5.0);
+        assert_eq!(settings.equalizer_db[1], 3.0);
         assert!(!settings.apply_preset("not a preset"));
+        assert_eq!(AppSettings::from_ini(&settings.to_ini()), settings);
+    }
+
+    #[test]
+    fn built_in_presets_match_the_original_fac_files() {
+        let folder =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Installer/Resources/Factsoft");
+        let mut files = 0;
+        for entry in fs::read_dir(folder).unwrap() {
+            let text = fs::read_to_string(entry.unwrap().path()).unwrap();
+            let values = |label: &str| -> Vec<f32> {
+                text.lines()
+                    .filter_map(|line| line.split_once(':'))
+                    .filter(|(_, name)| name.trim().starts_with(label))
+                    .map(|(value, _)| value.trim().parse().unwrap())
+                    .collect()
+            };
+            let name = text.lines().nth(2).unwrap().trim();
+            let preset = BUILT_IN_PRESETS.iter().find(|preset| preset.name == name);
+            let preset = preset.unwrap_or_else(|| panic!("{name} is missing"));
+            let main = values("Main");
+            let effects = [0, 3, 1, 4, 5].map(|index| main[index] / 127.0 * 10.0);
+            assert_eq!(preset.fx.as_array(), effects, "{name}");
+            assert_eq!(values("CF"), preset.equalizer_hz, "{name}");
+            assert_eq!(values("Boost/Cut"), preset.equalizer_db, "{name}");
+            files += 1;
+        }
+        assert_eq!(files, BUILT_IN_PRESETS.len());
+    }
+
+    #[test]
+    fn settings_from_version_0_1_keep_their_sound() {
+        let old = AppSettings::from_ini("[general]\nselected_preset=Bass Boost\n[eq]\nband1=5\n");
+        assert_eq!(old.selected_preset, "Custom");
+        assert_eq!(old.equalizer_db[0], 5.0);
+        assert_eq!(old.equalizer_hz, ENGINE_EQ_HZ);
+        let flat = AppSettings::from_ini("[general]\nselected_preset=Flat\n");
+        assert_eq!(flat, AppSettings::default());
     }
 
     #[test]
@@ -380,6 +515,7 @@ mod tests {
         let mut settings = AppSettings::default();
         settings.effects.master_gain_db = -2.0;
         settings.equalizer_db[3] = 4.0;
+        settings.selected_preset = "Custom".to_owned();
 
         store.save(&settings).unwrap();
         let loaded = store.load().unwrap();
@@ -410,6 +546,7 @@ mod tests {
                 dynamic_boost: 4.5,
                 bass_boost: 6.0,
             },
+            selected_preset: "Custom".to_owned(),
             output_device_id: Some("{0.0.0.00000000}.{abc-123}".to_owned()),
             output_device_name: Some("Speakers (Test)".to_owned()),
             auto_start: false,
