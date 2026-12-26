@@ -329,9 +329,7 @@ impl SettingsStore {
         }
         let temporary_path = self.path.with_extension("ini.tmp");
         fs::write(&temporary_path, settings.to_ini())?;
-        if self.path.exists() {
-            fs::remove_file(&self.path)?;
-        }
+        // Replaces the old file in one step, so a crash never leaves no settings.
         fs::rename(temporary_path, &self.path)
     }
 

@@ -25,7 +25,7 @@ cargo build --workspace --release
 ## Diagnostics
 
 ```powershell
-# Enumerate active WASAPI endpoints and open the native settings window.
+# Open the native window.
 cargo run --release -p rustysound-app
 
 # Process a synthetic stereo signal through the Rust EQ and preamp.
@@ -43,12 +43,6 @@ The audio smoke test is audible. The original-DSP test may show a native
 initialization dialog if the upstream DSP cannot initialize. Neither command
 starts a continuous system-audio processing path.
 
-## Current limitation
-
-The settings window can persist the effects toggle and cycle built-in presets,
-and the DSP implementations can be tested independently. The application is
-not yet a replacement for FxSound: it does not continuously capture the
-FxSound virtual render endpoint, process its packets through DfxDsp and render
-them to the selected physical output. Do not change the Windows default audio
-device or uninstall the original FxSound driver in an attempt to use this
-development build.
+The app has no console window of its own. Diagnostic commands print to the
+terminal that started them, which does not wait for them to finish; use
+`Start-Process -Wait -NoNewWindow` in scripts that need the exit code.

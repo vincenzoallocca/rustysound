@@ -10,3 +10,9 @@ rustysound-core = { path = "../rustysound-core" }
 rustysound-audio = { path = "../rustysound-audio" }
 rustysound-ui = { path = "../rustysound-ui" }
 rustysound-dsp = { path = "../rustysound-dsp" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }

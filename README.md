@@ -1,116 +1,93 @@
-# FxSound
+# RustySound
 
-FxSound is a digital audio program built for Windows PC's. The background processing, built on a high-fidelity audio engine, acts as a sort of digital soundcard for your system. This means that your signals will have the clean passthrough when FxSound is active. There are active effects for shaping and boosting your sound's volume, timbre, and equalization included on top of this clean processing, allowing you to customize and enhance your sound.
+FxSound per Windows, riscritto in Rust: stesso motore audio, molta meno RAM, un solo file da meno di 500 KB.
 
-## RustySound (`rust-edition`) — Confronto con FxSound 1.2.16.0
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/rustysound/confronto-dark.svg">
+  <img alt="Grafico di confronto tra RustySound e FxSound 1.2.16.0: RAM e peso del file. I valori sono nella tabella qui sotto." src="docs/img/rustysound/confronto-light.svg" width="880">
+</picture>
 
-Questa branch contiene la migrazione Windows x64 in Rust (`rustysound-app.exe`): interfaccia nativa Win32 (senza JUCE) + motore live WASAPI loopback + collegamento al DSP C++ originale `DfxDsp` di FxSound.
-
-### Benchmark locale
-
-Misurato sulla stessa macchina Windows x64 (3 avvii per ciascuna app, mediana, finestra aperta e motore audio attivo, confronto tra `C:\Program Files\FxSound LLC\FxSound\FxSound.exe` **v1.2.16.0** e `target\release\rustysound-app.exe`):
-
-| Metrica | FxSound 1.2.16.0 | RustySound | Differenza |
+| Situazione | FxSound 1.2.16.0 | RustySound | Risparmio |
 |---|---:|---:|---:|
-| **Eseguibile su disco** | 3.66 MB (3 747.5 KB) | **0.48 MB (496.5 KB)** | **−3.18 MB (−86.8%, ~7.5× più piccolo)** |
-| **Cartella installata** | 91.23 MB* | ~0.5 MB (solo exe) | −90.7 MB |
-| **Avvio finestra (mediana, a caldo)** | 93 ms | **79 ms** | **−14 ms (−15.1%, ~1.18× più veloce)** |
-| **Avvio finestra (1° run osservato)** | 240 ms | **93 ms** | −147 ms (~2.6× più veloce) |
-| **RAM — Working Set (mediana)** | 28.21 MB | **23.02 MB** | **−5.19 MB (−18.4%)** |
-| **RAM — Private Bytes (mediana)** | 15.64 MB | **12.96 MB** | **−2.68 MB (−17.1%)** |
-| **Thread** | 12 | **5** | **−7 (−58.3%)** |
-| **Handle** | 326 | **239** | **−87 (−26.7%)** |
-| **CPU idle (su 3 s, mediana)** | 0% | 0% | pari (picchi minimi 0.09–0.17%) |
+| RAM privata, in tray | 15,74 MB | **5,80 MB** | **-63%** |
+| RAM privata, finestra aperta | 18,12 MB | **5,82 MB** | **-68%** |
+| RAM privata, audio in corso | 18,59 MB | **5,80 MB** | **-69%** |
+| Working set, in tray | 28,42 MB | **18,78 MB** | **-34%** |
+| Working set, finestra aperta | 33,40 MB | **18,69 MB** | **-44%** |
+| Working set, audio in corso | 33,82 MB | **18,78 MB** | **-44%** |
+| Eseguibile | 3,66 MB | **0,48 MB** | **-87%** |
 
-*\*I 91.23 MB della cartella di FxSound includono soprattutto font multilingua (~80 MB), `fxmcp.exe` (6.4 MB), `updater.exe` (1.6 MB) e `fxdiag.exe`.*
+> RustySound usa ancora il driver audio virtuale di FxSound, quindi FxSound va installato una volta. Il confronto sul peso riguarda i due eseguibili, non l'installazione completa.
 
-```mermaid
-xychart-beta
-    title "Memoria e dimensione eseguibile (MB, più basso è meglio)"
-    x-axis ["Exe Fx", "Exe Rust", "Working Set Fx", "Working Set Rust", "Private Fx", "Private Rust"]
-    y-axis "MB" 0 --> 32
-    bar [3.66, 0.48, 28.21, 23.02, 15.64, 12.96]
-```
+## L'app
 
-```mermaid
-xychart-beta
-    title "Avvio finestra — mediana a caldo e 1° avvio (ms, più basso è meglio)"
-    x-axis ["Mediana Fx", "Mediana Rust", "1° avvio Fx", "1° avvio Rust"]
-    y-axis "ms" 0 --> 260
-    bar [93, 79, 240, 93]
-```
+![Finestra di RustySound con effetti, equalizzatore a 10 bande e livello di uscita](docs/img/rustysound/window.png)
 
-```mermaid
-xychart-beta
-    title "Thread e Handle (più basso è meglio)"
-    x-axis ["Thread Fx", "Thread Rust", "Handle Fx", "Handle Rust"]
-    y-axis "Conteggio" 0 --> 350
-    bar [12, 5, 326, 239]
-```
+- **Tutto in una finestra:** 5 effetti, equalizzatore a 10 bande, preset, uscita audio e livello.
+- **Slider comodi:** un clic salta al punto, la rotella regola, il doppio clic torna a zero.
+- **Provare senza perdere nulla:** Reset si annulla e, finché l'app è aperta, "Custom" conserva il tuo mix mentre provi i preset.
+- **Ti dice cosa non va:** avvisa se Windows manda l'audio altrove o se il volume distorce, e indica come rimediare.
+- **Resta in disparte:** ridotta a icona va nella tray e continua a lavorare.
+- **Accessibile:** si usa da tastiera, comunica i valori agli screen reader e rispetta il contrasto elevato di Windows.
 
-> **Nota metodologica:** misure ottenute su 3 avvii brevi in idle/finestra aperta. Il grosso della RAM residua di RustySound deriva dal motore C++ originale `DfxDsp`, linkato per mantenere la stessa resa sonora di FxSound. Non sono ancora stati eseguiti test di lunga durata (2+ ore) né benchmark con riproduzione continua identica secondo il protocollo completo in [docs/RUST_EDITION_PLAN.md](docs/RUST_EDITION_PLAN.md).
+## Avvio rapido
 
-### Avvio rapido (Rust Edition)
+Servono Windows 10 o 11 a 64 bit, [FxSound installato](https://download.fxsound.com/fxsoundlatest) per il driver, Rust e i Visual Studio Build Tools con C++.
 
 ```powershell
 cargo build --workspace --release
 .\target\release\rustysound-app.exe
 ```
 
-Opzioni utili: `--no-autostart`, `--headless`, `--dsp-self-test`, `--original-dsp-self-test`, `--audio-smoke-test`. Dettagli in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) e [docs/BUILDING_WINDOWS.md](docs/BUILDING_WINDOWS.md).
+1. Chiudi FxSound: le due app non devono elaborare l'audio insieme.
+2. Nelle impostazioni audio di Windows scegli **FxSound Speakers** come uscita.
+3. In RustySound scegli le tue casse o cuffie e premi **Start**.
 
-## General Information
-* Website: https://www.fxsound.com
-* Installer: https://download.fxsound.com/fxsoundlatest
-* Source code: https://github.com/fxsound2/fxsound-app
-* Issue tracker: https://github.com/fxsound2/fxsound-app/issues
-* Forum: https://forum.fxsound.com
-* [Donate to FxSound](https://www.paypal.com/donate/?hosted_button_id=JVNQGYXCQ2GPG)
+Quando chiudi RustySound, rimetti in Windows la tua uscita abituale, altrimenti non sentirai nulla.
 
-## Documentation
+## Cosa è cambiato
 
-- [Command Line Options](docs/COMMAND_LINE_OPTIONS.md)
-  
-## Build Instructions
-### Prerequisites
-* Download and install the [latest version of FxSound](https://download.fxsound.com/fxsoundlatest)
-* Install [Visual Studio 2026 (toolset v145)](https://visualstudio.microsoft.com/vs)
-* Install [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk)
-* Install [Latest JUCE framework](https://api.juce.com/api/v1/download/juce/latest/windows)
+| | FxSound | RustySound |
+|---|---|---|
+| Interfaccia | JUCE | Win32 nativa |
+| Motore degli effetti | DfxDsp (C++) | lo stesso DfxDsp |
+| Driver virtuale | FxSound Audio Enhancer | lo stesso driver |
+| Motori surround | sempre caricati | solo se l'uscita ha quei canali |
+| Equalizzatore | da 5 a 31 bande | 10 bande |
+| Preset personali, scorciatoie, spettro | sì | non ancora |
 
-FxSound application requires FxSound Audio Enhancer virtual audio driver. So, to run FxSound application built from source, we need to install FxSound which installs the audio driver.
+L'ultima ottimizzazione, rispetto alla versione Rust precedente:
 
-### Build FxSound from Visual Studio
-* Open [fxsound/Project/FxSound.sln](https://github.com/fxsound2/fxsound-app/blob/main/fxsound/Project/FxSound.sln) in Visual Studio
-* Build the required configuration and platform and run
+| | Prima | Ora | |
+|---|---:|---:|---:|
+| RAM privata | 12,94 MB | **5,76 MB** | **-55%** |
+| Working set | 22,91 MB | **18,69 MB** | **-18%** |
+| Comparsa della finestra | 224 ms | **149 ms** | **-33%** |
 
-### Build after exporting the project from Projucer
-FxSound application has three components. 
-1. FxSound GUI application which uses JUCE framework
-2. Audiopassthru module which is used by the application to interact with the audio devices
-3. DfxDsp module which is the DSP for processing audio
+Il suono non cambia: rispetto alla versione Rust precedente, l'uscita del DSP è identica bit per bit su 8 formati (da 1 a 8 canali, da 44,1 a 192 kHz) e 3 preset.
 
-Due to the some limitations with Projucer, after exporting the Visual Studio solution from Projucer, few changes have to be made in the solution to build FxSound.
-1. Since the audiopassthru and DfxDsp dependency projects cannot be added to the solution when FxSound.sln is exported, open fxsound/Project/FxSound.sln in Visual Studio and add the existing projects audiopassthru/audiopassthru.vcxproj, dsp/DfxDsp.vcxproj.
-2. From FxSound_App project, add reference to audiopassthru and DfxDsp.
-3. If you run FxSound from Visual Studio, to let the application to use the presets, set the Working Directory to ```$(SolutionDir)..\..\bin\$(PlatformTarget)``` in FxSound_App Project->Properties->Debugging setting.
+## Come sono stati misurati
 
-**Note:** To build x64/x86 FxSound v1.2.16.0 or older, and to build for Windows 7 from v1.2.18.0, use [JUCE 6.1.6](https://github.com/juce-framework/JUCE/releases/tag/6.1.6).
+- **Macchina:** Intel Core i5-8400, 8 GB di RAM, Windows 11 x64, uscita stereo a 48 kHz, 26 dicembre 2026.
+- **Metodo:** 3 giri alternati tra le due app, mediana. 1 MB = 1.048.576 byte.
+- **Audio in corso:** un tono di prova verso FxSound Speakers, con gli effetti attivi in entrambe le app ma con preset diversi.
+- **CPU:** molto bassa in entrambe e troppo variabile per dichiarare un vincitore.
+- **Dati grezzi:** [docs/benchmarks](docs/benchmarks/2026-12-26-fxsound-vs-rustysound.csv).
 
-### Build for Windows 7
-From v1.2.18.0, the Windows 7 build is built from the same source code with JUCE 6.1.6, using a separate Projucer project.
+## Documentazione
 
-1. Open ```fxsound/FxSoundWin7.jucer``` in **Projucer 6.1.6**, and set the global JUCE modules path (File->Global Paths) to the JUCE 6.1.6 ```modules``` folder.
-2. Save the project (File->Save Project) to export ```fxsound/ProjectWin7/FxSound.sln```.
-3. Open ```fxsound/ProjectWin7/FxSound.sln``` in Visual Studio and change the Platform Toolset of FxSound_App to v145.
-4. Follow steps 1-3 in the previous section to add audiopassthru.vcxproj and DfxDsp.vcxproj to the solution, add the references from FxSound_App and set the Working Directory.
+- [Stato del progetto](docs/IMPLEMENTATION_STATUS.md)
+- [Compilare RustySound](docs/BUILDING_WINDOWS.md)
+- [Compilare FxSound originale (C++)](docs/BUILDING_FXSOUND.md)
+- [Opzioni da riga di comando di FxSound](docs/COMMAND_LINE_OPTIONS.md)
+- [Come contribuire](CONTRIBUTING.md)
 
-**Important:** Projucer always exports the shared ```fxsound/JuceLibraryCode``` folder, so exporting FxSoundWin7.jucer overwrites the JUCE 9 versions of ```AppConfig.h```, ```BinaryData.*``` and ```JuceHeader.h```. Before building ```fxsound/Project/FxSound.sln``` again, re-export ```fxsound/FxSound.jucer``` with the latest Projucer, and do not commit the JUCE 6 versions of the ```JuceLibraryCode``` files.
+## Basato su FxSound
 
-## How to contribute
-We welcome anyone who wants to contribute to this project. For more details on how to contribute, follow [this contributing guideline](./CONTRIBUTING.md).
+RustySound è un fork non ufficiale di [FxSound](https://github.com/fxsound2/fxsound-app). Per l'app originale: [sito](https://www.fxsound.com), [forum](https://forum.fxsound.com), [segnalazioni](https://github.com/fxsound2/fxsound-app/issues) e [donazioni](https://www.paypal.com/donate/?hosted_button_id=JVNQGYXCQ2GPG).
 
-## Acknowledgements
+Ringraziamenti del progetto originale:
+
 Our special thanks to Advanced Installer for supporting us with Advanced Installer Professional license to build our installer.
 
 [![image](https://github.com/user-attachments/assets/c133fe06-619c-4c17-bce9-f1cf051c5265)](https://www.advancedinstaller.com)
@@ -119,5 +96,6 @@ This project uses the [JUCE](https://juce.com) framework, which is licensed unde
 
 Thanks to [Theremino](https://www.theremino.com) for the valuable contributions they do through major feature enhancements in FxSound.
 
-## License
-[AGPL v3.0](https://github.com/fxsound2/fxsound-app/blob/main/LICENSE)
+## Licenza
+
+[AGPL v3.0](LICENSE)

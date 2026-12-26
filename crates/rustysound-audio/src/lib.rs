@@ -1,164 +1,13 @@
 //! Audio-device and FxSound virtual-driver integration boundary.
 //!
-//! Provides WASAPI endpoint enumeration, preallocated buffer ownership,
-//! worker-stop primitives, and the live WASAPI loopback passthrough engine.
+//! Provides WASAPI endpoint enumeration, worker-stop primitives, and the live WASAPI loopback passthrough engine.
 
 pub mod engine;
 
-pub use engine::{AudioBlockProcessor, AudioEngine, EngineSnapshot, EngineState, LinearResampler};
+pub use engine::{AudioBlockProcessor, AudioEngine, EngineSnapshot, EngineState};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const BACKEND_STATUS: &str =
-    "WASAPI endpoint enumeration and live loopback passthrough engine implemented";
-
-/// Fixed-size audio format description suitable for passing across the
-/// application/audio boundary without heap allocation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AudioFormat {
-    pub sample_rate_hz: u32,
-    pub channels: u16,
-    pub frames_per_buffer: u32,
-}
-
-impl AudioFormat {
-    pub const fn is_valid(self) -> bool {
-        self.sample_rate_hz > 0 && self.channels > 0 && self.frames_per_buffer > 0
-    }
-}
-
-/// A checked description of the storage required for one interleaved f32
-/// processing buffer. Compute this on the control thread, before audio starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BufferPlan {
-    pub frames: usize,
-    pub channels: usize,
-    pub sample_count: usize,
-    pub byte_count: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BufferPlanError {
-    InvalidFormat,
-    InvalidUpsampleRatio,
-    SizeOverflow,
-}
-
-impl BufferPlan {
-    /// Build a storage plan for capture frames after applying the legacy
-    /// passthrough supported integer upsample ratio (1..=16).
-    pub fn for_format(format: AudioFormat, upsample_ratio: u8) -> Result<Self, BufferPlanError> {
-        if !format.is_valid() {
-            return Err(BufferPlanError::InvalidFormat);
-        }
-        if !(1..=16).contains(&upsample_ratio) {
-            return Err(BufferPlanError::InvalidUpsampleRatio);
-        }
-
-        let frames = usize::try_from(format.frames_per_buffer)
-            .map_err(|_| BufferPlanError::SizeOverflow)?
-            .checked_mul(usize::from(upsample_ratio))
-            .ok_or(BufferPlanError::SizeOverflow)?;
-        let channels = usize::from(format.channels);
-        let sample_count = frames
-            .checked_mul(channels)
-            .ok_or(BufferPlanError::SizeOverflow)?;
-        let byte_count = sample_count
-            .checked_mul(std::mem::size_of::<f32>())
-            .ok_or(BufferPlanError::SizeOverflow)?;
-
-        Ok(Self {
-            frames,
-            channels,
-            sample_count,
-            byte_count,
-        })
-    }
-}
-
-/// The three reusable application-side buffers owned by one device session.
-/// Allocate on the control thread before starting the worker. The processing
-/// path should use slices and must not resize them. This type does not own
-/// WASAPI buffers or COM interfaces.
-#[derive(Debug)]
-pub struct AudioBufferSet {
-    capture: Vec<f32>,
-    playback: Vec<f32>,
-    file_playback: Vec<f32>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioBufferAllocationError {
-    InvalidPlan,
-    AllocationFailed,
-}
-
-impl AudioBufferSet {
-    /// Allocate all three buffers before audio starts. Allocation failure is
-    /// recoverable; no buffer growth is required during packet processing.
-    pub fn try_new(plan: BufferPlan) -> Result<Self, AudioBufferAllocationError> {
-        let expected_samples = plan
-            .frames
-            .checked_mul(plan.channels)
-            .ok_or(AudioBufferAllocationError::InvalidPlan)?;
-        let expected_bytes = expected_samples
-            .checked_mul(std::mem::size_of::<f32>())
-            .ok_or(AudioBufferAllocationError::InvalidPlan)?;
-        if plan.frames == 0
-            || plan.channels == 0
-            || plan.sample_count != expected_samples
-            || plan.byte_count != expected_bytes
-        {
-            return Err(AudioBufferAllocationError::InvalidPlan);
-        }
-
-        let capture = Self::zeroed_buffer(plan.sample_count)?;
-        let playback = Self::zeroed_buffer(plan.sample_count)?;
-        let file_playback = Self::zeroed_buffer(plan.sample_count)?;
-        Ok(Self {
-            capture,
-            playback,
-            file_playback,
-        })
-    }
-
-    fn zeroed_buffer(sample_count: usize) -> Result<Vec<f32>, AudioBufferAllocationError> {
-        let mut buffer = Vec::new();
-        buffer
-            .try_reserve_exact(sample_count)
-            .map_err(|_| AudioBufferAllocationError::AllocationFailed)?;
-        buffer.resize(sample_count, 0.0);
-        Ok(buffer)
-    }
-
-    pub fn capture(&self) -> &[f32] {
-        &self.capture
-    }
-
-    pub fn capture_mut(&mut self) -> &mut [f32] {
-        &mut self.capture
-    }
-
-    pub fn playback(&self) -> &[f32] {
-        &self.playback
-    }
-
-    pub fn playback_mut(&mut self) -> &mut [f32] {
-        &mut self.playback
-    }
-
-    pub fn file_playback(&self) -> &[f32] {
-        &self.file_playback
-    }
-
-    pub fn file_playback_mut(&mut self) -> &mut [f32] {
-        &mut self.file_playback
-    }
-
-    pub fn sample_capacity(&self) -> usize {
-        self.capture.len()
-    }
-}
 /// Direction of a Windows audio endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioDeviceDirection {
@@ -315,21 +164,19 @@ pub fn enumerate_audio_devices() -> Result<Vec<AudioDevice>, AudioDeviceError> {
             .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
 
         for index in 0..count {
-            let device = collection
-                .get_device_at_index(index)
-                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
-            let id = device
-                .get_id()
-                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
-            let name = device
-                .get_friendlyname()
-                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
-            let audio_client = device
-                .get_iaudioclient()
-                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
-            let mix_format = audio_client
-                .get_mixformat()
-                .map_err(|error| AudioDeviceError::Wasapi(error.to_string()))?;
+            // A device that fails or vanishes meanwhile must not hide the others.
+            let Ok(device) = collection.get_device_at_index(index) else {
+                continue;
+            };
+            let (Ok(id), Ok(name), Ok(mix_format)) = (
+                device.get_id(),
+                device.get_friendlyname(),
+                device
+                    .get_iaudioclient()
+                    .and_then(|client| client.get_mixformat()),
+            ) else {
+                continue;
+            };
             let sample_type = mix_format
                 .get_subformat()
                 .map(|sample_type| format!("{sample_type:?}"))
@@ -532,14 +379,6 @@ impl WorkerStopSignal {
 mod tests {
     use super::*;
 
-    fn stereo_format() -> AudioFormat {
-        AudioFormat {
-            sample_rate_hz: 48_000,
-            channels: 2,
-            frames_per_buffer: 480,
-        }
-    }
-
     fn endpoint(id: &str, direction: AudioDeviceDirection, is_virtual: bool) -> AudioDevice {
         AudioDevice {
             id: id.to_owned(),
@@ -591,59 +430,6 @@ mod tests {
         assert_eq!(
             FxSoundRoutePlan::resolve(&devices, Some("fxsound")),
             Err(FxSoundRouteError::SelectedOutputIsVirtual)
-        );
-    }
-
-    #[test]
-    fn rejects_zero_sized_formats() {
-        let mut format = stereo_format();
-        format.frames_per_buffer = 0;
-        assert_eq!(
-            BufferPlan::for_format(format, 1),
-            Err(BufferPlanError::InvalidFormat)
-        );
-    }
-
-    #[test]
-    fn computes_interleaved_f32_storage_with_upsampling() {
-        let plan = BufferPlan::for_format(stereo_format(), 2).unwrap();
-        assert_eq!(plan.frames, 960);
-        assert_eq!(plan.channels, 2);
-        assert_eq!(plan.sample_count, 1_920);
-        assert_eq!(plan.byte_count, 7_680);
-    }
-
-    #[test]
-    fn rejects_upsample_ratios_outside_legacy_range() {
-        assert_eq!(
-            BufferPlan::for_format(stereo_format(), 17),
-            Err(BufferPlanError::InvalidUpsampleRatio)
-        );
-    }
-
-    #[test]
-    fn allocates_three_reusable_buffers_before_processing() {
-        let plan = BufferPlan::for_format(stereo_format(), 1).unwrap();
-        let mut buffers = AudioBufferSet::try_new(plan).unwrap();
-        assert_eq!(buffers.sample_capacity(), 960);
-        assert_eq!(buffers.playback().len(), 960);
-        assert_eq!(buffers.file_playback().len(), 960);
-        assert!(buffers.capture().iter().all(|sample| *sample == 0.0));
-        buffers.capture_mut()[0] = 0.25;
-        buffers.playback_mut()[1] = -0.5;
-        buffers.file_playback_mut()[2] = 1.0;
-        assert_eq!(buffers.capture()[0], 0.25);
-        assert_eq!(buffers.playback()[1], -0.5);
-        assert_eq!(buffers.file_playback()[2], 1.0);
-    }
-
-    #[test]
-    fn rejects_inconsistent_public_buffer_plan() {
-        let mut plan = BufferPlan::for_format(stereo_format(), 1).unwrap();
-        plan.sample_count += 1;
-        assert_eq!(
-            AudioBufferSet::try_new(plan).err(),
-            Some(AudioBufferAllocationError::InvalidPlan)
         );
     }
 

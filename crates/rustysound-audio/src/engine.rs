@@ -2,8 +2,8 @@
 //!
 //! Captures system audio from the installed FxSound virtual render endpoint via
 //! shared-mode WASAPI loopback, invokes the caller-provided processor on the
-//! dedicated worker thread, converts channels/sample rate if needed using
-//! preallocated buffers, and renders to the selected physical output endpoint.
+//! dedicated worker thread, converts channels if needed using preallocated
+//! buffers, and renders to the selected physical output endpoint.
 
 use crate::WorkerStopSignal;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -248,90 +248,6 @@ pub fn convert_channels_f32(
     count
 }
 
-/// Allocation-free linear resampler with fractional phase continuity across packets.
-#[derive(Debug, Clone)]
-pub struct LinearResampler {
-    in_rate: f64,
-    out_rate: f64,
-    channels: usize,
-    phase: f64,
-    prev_frame: [f32; 8],
-    has_prev: bool,
-}
-
-impl LinearResampler {
-    pub fn new(in_rate: u32, out_rate: u32, channels: usize) -> Self {
-        Self {
-            in_rate: f64::from(in_rate.max(1)),
-            out_rate: f64::from(out_rate.max(1)),
-            channels: channels.clamp(1, 8),
-            phase: 0.0,
-            prev_frame: [0.0; 8],
-            has_prev: false,
-        }
-    }
-
-    pub fn is_bypass(&self) -> bool {
-        (self.in_rate - self.out_rate).abs() < f64::EPSILON
-    }
-
-    /// Resample interleaved `input` (`in_frames` frames) into `output`.
-    /// Returns the number of output frames written.
-    pub fn process(&mut self, input: &[f32], in_frames: usize, output: &mut [f32]) -> usize {
-        if in_frames == 0 || self.channels == 0 {
-            return 0;
-        }
-        let max_out_frames = output.len() / self.channels;
-        if self.is_bypass() {
-            let count = in_frames.min(max_out_frames);
-            let samples = count * self.channels;
-            output[..samples].copy_from_slice(&input[..samples]);
-            return count;
-        }
-
-        if !self.has_prev {
-            self.prev_frame[..self.channels].copy_from_slice(&input[..self.channels]);
-            self.has_prev = true;
-        }
-
-        let step = self.in_rate / self.out_rate;
-        let mut out_idx = 0;
-
-        while out_idx < max_out_frames {
-            let pos = self.phase;
-            let idx0 = pos.floor() as isize;
-            if idx0 >= in_frames as isize - 1 {
-                break;
-            }
-            let frac = (pos - idx0 as f64) as f32;
-            let dst = &mut output[out_idx * self.channels..(out_idx + 1) * self.channels];
-
-            for (ch, slot) in dst.iter_mut().enumerate() {
-                let s0 = if idx0 < 0 {
-                    self.prev_frame[ch]
-                } else {
-                    input[idx0 as usize * self.channels + ch]
-                };
-                let s1 = input[(idx0 + 1) as usize * self.channels + ch];
-                *slot = s0 + (s1 - s0) * frac;
-            }
-            self.phase += step;
-            out_idx += 1;
-        }
-
-        // Keep the last input frame for continuity on the next packet.
-        let last_start = (in_frames - 1) * self.channels;
-        self.prev_frame[..self.channels]
-            .copy_from_slice(&input[last_start..last_start + self.channels]);
-        self.phase -= in_frames as f64;
-        if self.phase < -1.0 {
-            self.phase = -1.0;
-        }
-
-        out_idx
-    }
-}
-
 #[cfg(windows)]
 fn run_windows_engine<P, F>(shared: Arc<SharedEngineControl>, processor_factory: F)
 where
@@ -427,69 +343,11 @@ fn sleep_interruptible(shared: &SharedEngineControl, generation: u64, total: std
     }
 }
 
+/// View samples as the raw bytes WASAPI reads and writes.
 #[cfg(windows)]
-fn decode_samples_to_f32(
-    raw: &[u8],
-    frames: usize,
-    channels: usize,
-    bits_per_sample: u16,
-    is_float: bool,
-    out: &mut [f32],
-) -> usize {
-    let sample_count = (frames * channels).min(out.len());
-    if is_float && bits_per_sample == 32 {
-        let byte_count = sample_count * 4;
-        if raw.len() < byte_count {
-            return 0;
-        }
-        for (dst, chunk) in out[..sample_count]
-            .iter_mut()
-            .zip(raw[..byte_count].chunks_exact(4))
-        {
-            *dst = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-        }
-        sample_count / channels
-    } else if !is_float && bits_per_sample == 16 {
-        let byte_count = sample_count * 2;
-        if raw.len() < byte_count {
-            return 0;
-        }
-        const SCALE: f32 = 1.0 / 32768.0;
-        for (dst, chunk) in out[..sample_count]
-            .iter_mut()
-            .zip(raw[..byte_count].chunks_exact(2))
-        {
-            *dst = i16::from_le_bytes([chunk[0], chunk[1]]) as f32 * SCALE;
-        }
-        sample_count / channels
-    } else if !is_float && bits_per_sample == 32 {
-        let byte_count = sample_count * 4;
-        if raw.len() < byte_count {
-            return 0;
-        }
-        const SCALE: f32 = 1.0 / 2_147_483_648.0;
-        for (dst, chunk) in out[..sample_count]
-            .iter_mut()
-            .zip(raw[..byte_count].chunks_exact(4))
-        {
-            *dst = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as f32 * SCALE;
-        }
-        sample_count / channels
-    } else {
-        0
-    }
-}
-
-#[cfg(windows)]
-fn encode_f32_to_bytes(samples: &[f32], out: &mut [u8]) -> usize {
-    let count = samples.len().min(out.len() / 4);
-    for (sample, chunk) in samples[..count]
-        .iter()
-        .zip(out[..count * 4].chunks_exact_mut(4))
-    {
-        chunk.copy_from_slice(&sample.clamp(-1.0, 1.0).to_le_bytes());
-    }
-    count * 4
+fn as_bytes_mut(samples: &mut [f32]) -> &mut [u8] {
+    // SAFETY: any bit pattern is valid for both f32 and u8, and u8 has no alignment needs.
+    unsafe { std::slice::from_raw_parts_mut(samples.as_mut_ptr().cast(), size_of_val(samples)) }
 }
 
 #[cfg(windows)]
@@ -566,7 +424,7 @@ fn run_windows_session<P: AudioBlockProcessor>(
         return SessionExit::OutputMissing;
     };
 
-    let capture_is_default = default_render_id.as_deref() == Some(capture_id.as_str());
+    let mut capture_is_default = default_render_id.as_deref() == Some(capture_id.as_str());
 
     // Activate & initialize loopback capture on the FxSound virtual render endpoint.
     let mut capture_client = match capture_dev.get_iaudioclient() {
@@ -579,25 +437,32 @@ fn run_windows_session<P: AudioBlockProcessor>(
     };
     let cap_rate = capture_mix.get_samplespersec();
     let cap_channels = usize::from(capture_mix.get_nchannels());
-    let cap_bits = capture_mix.get_bitspersample();
-    let cap_is_float = matches!(capture_mix.get_subformat(), Ok(SampleType::Float));
-    let cap_block_align = usize::from(capture_mix.get_blockalign().max(1) as u16);
-
     if cap_rate == 0 || cap_channels == 0 || cap_channels > 8 {
         return SessionExit::Reconnect("unsupported capture channel layout".to_owned());
     }
 
+    // Both streams use f32 at the capture rate. Windows converts only when a device
+    // differs, with a better resampler than a hand-written one.
+    let float_format = |channels: usize, mix: &WaveFormat| {
+        let mask = Some(mix.get_dwchannelmask()).filter(|mask| *mask != 0);
+        WaveFormat::new(32, 32, SampleType::Float, cap_rate as usize, channels, mask)
+    };
+    let capture_mode = StreamMode::EventsShared {
+        autoconvert: true,
+        buffer_duration_hns: BUFFER_DURATION_HNS,
+    };
     if let Err(error) = capture_client.initialize_client(
-        &capture_mix,
+        &float_format(cap_channels, &capture_mix),
         Direction::Capture,
-        StreamMode::PollingShared {
-            autoconvert: false,
-            buffer_duration_hns: BUFFER_DURATION_HNS,
-        },
+        capture_mode,
         None,
     ) {
         return SessionExit::Reconnect(format!("capture init: {error}"));
     }
+    let capture_event = match capture_client.set_get_eventhandle() {
+        Ok(event) => event,
+        Err(error) => return SessionExit::Reconnect(format!("capture event: {error}")),
+    };
 
     let cap_buffer_frames = match capture_client.get_buffer_size() {
         Ok(frames) => frames as usize,
@@ -623,38 +488,18 @@ fn run_windows_session<P: AudioBlockProcessor>(
         return SessionExit::Reconnect("unsupported render channel layout".to_owned());
     }
 
-    let render_is_float = matches!(render_mix.get_subformat(), Ok(SampleType::Float))
-        && render_mix.get_bitspersample() == 32;
-    let init_result = if render_is_float {
-        render_client.initialize_client(
-            &render_mix,
-            Direction::Render,
-            StreamMode::PollingShared {
-                autoconvert: false,
-                buffer_duration_hns: BUFFER_DURATION_HNS,
-            },
-            None,
-        )
-    } else {
-        let desired_render_fmt = WaveFormat::new(
-            32,
-            32,
-            SampleType::Float,
-            out_rate as usize,
-            out_channels,
-            None,
-        );
-        render_client.initialize_client(
-            &desired_render_fmt,
-            Direction::Render,
-            StreamMode::PollingShared {
-                autoconvert: true,
-                buffer_duration_hns: BUFFER_DURATION_HNS,
-            },
-            None,
-        )
+    // Capture starts with a burst that can fill its whole buffer; leave room for that
+    // plus the lead-in, or the first milliseconds of every sound get dropped.
+    let render_mode = StreamMode::PollingShared {
+        autoconvert: true,
+        buffer_duration_hns: BUFFER_DURATION_HNS * 2,
     };
-    if let Err(error) = init_result {
+    if let Err(error) = render_client.initialize_client(
+        &float_format(out_channels, &render_mix),
+        Direction::Render,
+        render_mode,
+        None,
+    ) {
         return SessionExit::Reconnect(format!("render init: {error}"));
     }
 
@@ -672,16 +517,14 @@ fn run_windows_session<P: AudioBlockProcessor>(
     }
 
     // Preallocate all working buffers before starting streams (zero alloc in loop).
-    let max_cap_frames = cap_buffer_frames.max(4_096);
-    let max_out_frames = render_buffer_frames
-        .max(((max_cap_frames as u64 * u64::from(out_rate)) / u64::from(cap_rate)) as usize + 64)
-        .max(4_096);
-    let mut cap_raw_bytes = vec![0_u8; max_cap_frames * cap_block_align];
-    let mut cap_f32 = vec![0.0_f32; max_cap_frames * cap_channels];
-    let mut dsp_f32 = vec![0.0_f32; max_cap_frames * out_channels];
-    let mut out_f32 = vec![0.0_f32; max_out_frames * out_channels];
-    let mut out_bytes = vec![0_u8; max_out_frames * out_channels * 4];
-    let mut resampler = LinearResampler::new(cap_rate, out_rate, out_channels);
+    let mut capture = vec![0.0_f32; cap_buffer_frames * cap_channels];
+    let mut converted = if cap_channels == out_channels {
+        Vec::new()
+    } else {
+        vec![0.0_f32; cap_buffer_frames * out_channels]
+    };
+    // 10 ms of silence queued ahead of new sound absorbs scheduling jitter.
+    let mut lead_in = vec![0.0_f32; cap_rate as usize / 100 * out_channels];
 
     if let Err(error) = capture_client.start_stream() {
         return SessionExit::Reconnect(format!("capture start: {error}"));
@@ -691,7 +534,8 @@ fn run_windows_session<P: AudioBlockProcessor>(
         return SessionExit::Reconnect(format!("render start: {error}"));
     }
 
-    shared.update_snapshot(|s| {
+    // Unlike the periodic telemetry this update must not be skipped.
+    let running = |s: &mut EngineSnapshot| {
         s.state = EngineState::Running;
         s.capture_device_name = capture_name;
         s.capture_is_default = capture_is_default;
@@ -702,12 +546,17 @@ fn run_windows_session<P: AudioBlockProcessor>(
         s.output_sample_rate_hz = out_rate;
         s.output_channels = out_channels as u16;
         s.peak_level = 0.0;
-    });
+    };
+    if let Ok(mut guard) = shared.snapshot.lock() {
+        running(&mut guard);
+    }
 
-    let mut local_peak = 0.0_f32;
-    let mut local_underruns = 0_u64;
-    let mut local_dropped = 0_u64;
+    let mut peak = 0.0_f32;
+    let mut underruns = 0_u64;
+    let mut dropped = 0_u64;
+    let mut idle = true;
     let mut last_telemetry = Instant::now();
+    let mut last_default_check = last_telemetry;
 
     let exit = loop {
         if shared.stop.is_stop_requested() {
@@ -717,133 +566,85 @@ fn run_windows_session<P: AudioBlockProcessor>(
             break SessionExit::RestartRequested;
         }
 
-        let next_frames = match capture_reader.get_next_packet_size() {
-            Ok(Some(frames)) => frames as usize,
-            Ok(None) => 0,
+        if last_telemetry.elapsed() >= Duration::from_millis(40) {
+            shared.update_snapshot(|s| {
+                s.peak_level = peak;
+                s.underruns = underruns;
+                s.dropped_frames = dropped;
+                s.capture_is_default = capture_is_default;
+            });
+            peak *= 0.8;
+            last_telemetry = Instant::now();
+        }
+
+        let packet_frames = match capture_reader.get_next_packet_size() {
+            Ok(frames) => frames.unwrap_or(0) as usize,
             Err(error) => break SessionExit::Reconnect(format!("next packet: {error}")),
         };
-
-        if next_frames == 0 {
-            if last_telemetry.elapsed() >= Duration::from_millis(60) {
-                local_peak *= 0.65;
-                let peak = local_peak;
-                shared.update_snapshot(|s| {
-                    s.peak_level = peak;
-                    s.underruns = local_underruns;
-                    s.dropped_frames = local_dropped;
-                });
-                last_telemetry = Instant::now();
-            }
-            std::thread::sleep(Duration::from_millis(2));
-            continue;
-        }
-
-        // Drain up to a bounded number of queued capture packets without sleeping.
-        let mut total_cap_frames = 0_usize;
-        while total_cap_frames < max_cap_frames {
-            let packet = match capture_reader.get_next_packet_size() {
-                Ok(Some(frames)) => frames as usize,
-                Ok(None) => break,
-                Err(error) => {
-                    let _ = capture_client.stop_stream();
-                    let _ = render_client.stop_stream();
-                    return SessionExit::Reconnect(format!("next packet: {error}"));
-                }
-            };
-            if packet == 0 {
-                break;
-            }
-            if total_cap_frames + packet > max_cap_frames {
-                break;
-            }
-            let raw_offset = total_cap_frames * cap_block_align;
-            let raw_end = raw_offset + packet * cap_block_align;
-            match capture_reader.read_from_device(&mut cap_raw_bytes[raw_offset..raw_end]) {
-                Ok((read_frames, _info)) => {
-                    total_cap_frames += read_frames as usize;
-                }
-                Err(error) => {
-                    let _ = capture_client.stop_stream();
-                    let _ = render_client.stop_stream();
-                    return SessionExit::Reconnect(format!("capture read: {error}"));
+        if packet_frames == 0 {
+            // Windows signals new audio; the timeout only bounds how long a stop takes.
+            if capture_event.wait_for_event(100).is_err() {
+                idle = true;
+                peak = 0.0;
+                // Nothing is playing, so a slow COM call cannot cause a glitch here.
+                if last_default_check.elapsed() >= Duration::from_secs(1) {
+                    last_default_check = Instant::now();
+                    capture_is_default = enumerator
+                        .get_default_device(Direction::Render)
+                        .and_then(|device| device.get_id())
+                        .is_ok_and(|id| id == capture_id);
                 }
             }
-        }
-
-        if total_cap_frames == 0 {
             continue;
         }
-
-        let decoded_frames = decode_samples_to_f32(
-            &cap_raw_bytes[..total_cap_frames * cap_block_align],
-            total_cap_frames,
-            cap_channels,
-            cap_bits,
-            cap_is_float,
-            &mut cap_f32[..total_cap_frames * cap_channels],
-        );
-        if decoded_frames == 0 {
-            continue;
+        // Sound is arriving, whatever Windows calls the default.
+        capture_is_default = true;
+        if packet_frames > cap_buffer_frames {
+            break SessionExit::Reconnect("capture packet exceeds the device buffer".to_owned());
         }
 
-        let converted_frames = convert_channels_f32(
-            &cap_f32[..decoded_frames * cap_channels],
-            cap_channels,
-            &mut dsp_f32[..decoded_frames * out_channels],
-            out_channels,
-            decoded_frames,
-        );
+        let packet = &mut capture[..packet_frames * cap_channels];
+        let frames = match capture_reader.read_from_device(as_bytes_mut(packet)) {
+            Ok((frames, _)) => frames as usize,
+            Err(error) => break SessionExit::Reconnect(format!("capture read: {error}")),
+        };
+        let block = if cap_channels == out_channels {
+            &mut capture[..frames * out_channels]
+        } else {
+            convert_channels_f32(&capture, cap_channels, &mut converted, out_channels, frames);
+            &mut converted[..frames * out_channels]
+        };
 
-        let dsp_samples = converted_frames * out_channels;
-        if let Err(error) =
-            processor.process_in_place(&mut dsp_f32[..dsp_samples], converted_frames)
-        {
+        if let Err(error) = processor.process_in_place(block, frames) {
             break SessionExit::Reconnect(format!("DSP process: {error}"));
         }
-
-        let out_frames = resampler.process(&dsp_f32[..dsp_samples], converted_frames, &mut out_f32);
-        if out_frames == 0 {
-            continue;
+        for sample in block.iter_mut() {
+            // Measured before limiting, so a peak above 1.0 tells the UI about clipping.
+            peak = peak.max(sample.abs());
+            *sample = sample.clamp(-1.0, 1.0);
         }
 
-        let out_samples = out_frames * out_channels;
-        let mut block_peak = 0.0_f32;
-        for &sample in &out_f32[..out_samples] {
-            let abs = sample.abs();
-            if abs > block_peak {
-                block_peak = abs;
-            }
-        }
-        local_peak = block_peak.min(1.0).max(local_peak * 0.75);
-
-        let available = match render_client.get_available_space_in_frames() {
+        let mut available = match render_client.get_available_space_in_frames() {
             Ok(frames) => frames as usize,
             Err(error) => break SessionExit::Reconnect(format!("render padding: {error}")),
         };
-        if available == render_buffer_frames && local_peak > 0.001 {
-            local_underruns += 1;
-        }
-        let frames_to_write = out_frames.min(available);
-        if frames_to_write < out_frames {
-            local_dropped += (out_frames - frames_to_write) as u64;
-        }
-
-        if frames_to_write > 0 {
-            let byte_count =
-                encode_f32_to_bytes(&out_f32[..frames_to_write * out_channels], &mut out_bytes);
-            if let Err(error) = render_writer.write_to_device(&out_bytes[..byte_count], None) {
+        if available == render_buffer_frames {
+            // An empty queue is a glitch only while sound was already playing.
+            underruns += u64::from(!idle);
+            if let Err(error) = render_writer.write_to_device(as_bytes_mut(&mut lead_in), None) {
                 break SessionExit::Reconnect(format!("render write: {error}"));
             }
+            available -= lead_in.len() / out_channels;
         }
+        idle = false;
 
-        if last_telemetry.elapsed() >= Duration::from_millis(60) {
-            let peak = local_peak;
-            shared.update_snapshot(|s| {
-                s.peak_level = peak;
-                s.underruns = local_underruns;
-                s.dropped_frames = local_dropped;
-            });
-            last_telemetry = Instant::now();
+        let writable = frames.min(available);
+        dropped += (frames - writable) as u64;
+        if writable > 0 {
+            let bytes = as_bytes_mut(&mut block[..writable * out_channels]);
+            if let Err(error) = render_writer.write_to_device(bytes, None) {
+                break SessionExit::Reconnect(format!("render write: {error}"));
+            }
         }
     };
 
@@ -868,20 +669,5 @@ mod tests {
         assert_eq!(convert_channels_f32(&stereo, 2, &mut quad, 4, 2), 2);
         assert_eq!(&quad[..4], &[0.2, 0.6, 0.2, 0.6]);
         assert_eq!(&quad[4..8], &[-0.4, 0.0, -0.4, 0.0]);
-    }
-
-    #[test]
-    fn linear_resampler_bypasses_matching_rates_and_scales_mismatched_rates() {
-        let input = [0.0_f32, 0.0, 0.5, -0.5, 1.0, -1.0, 0.5, -0.5];
-        let mut out = [0.0_f32; 8];
-        let mut same = LinearResampler::new(48_000, 48_000, 2);
-        assert_eq!(same.process(&input, 4, &mut out), 4);
-        assert_eq!(out, input);
-
-        let mut up = LinearResampler::new(48_000, 96_000, 2);
-        let mut up_out = [0.0_f32; 32];
-        let written = up.process(&input, 4, &mut up_out);
-        assert!(written >= 6);
-        assert!(up_out[..written * 2].iter().all(|v| v.is_finite()));
     }
 }

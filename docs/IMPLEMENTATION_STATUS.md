@@ -18,22 +18,24 @@ routing through the original FxSound `DfxDsp` C++ engine and a native Win32 UI.
 - Explicit FxSound endpoint route planning (`FxSoundRoutePlan`) and safe
   `--route-check` / `--output-id=...` diagnostic command.
 - Live WASAPI loopback capture -> channel conversion -> `OriginalDfxDsp` ->
-  fractional linear resampling -> physical render passthrough engine
-  (`crates/rustysound-audio/src/engine.rs`):
-  - Captures from the installed `FxSound Speakers (FxSound Audio Enhancer)`
-    virtual render endpoint via shared-mode loopback.
-  - Routes to any user-selected non-FxSound physical render endpoint (preventing
-    feedback loops).
-  - Preallocates working buffers per session and uses an atomic version counter
-    with `try_lock()` for lock-free steady-state parameter updates.
+  render engine (`crates/rustysound-audio/src/engine.rs`):
+  - Event-driven capture: no polling while nothing is playing.
+  - Both streams run at the capture rate in f32; Windows resamples when the
+    output device uses another rate.
+  - Preallocates its buffers per session and uses an atomic version counter
+    with `try_lock()` for parameter updates.
   - Supports live output device switching, disconnect recovery, and peak
     metering.
-- Native Win32 control UI (`rustysound-ui`) using pure Win32 common controls:
-  - Start/Stop Audio, Effects ON/OFF, Output Device dropdown + Refresh,
-    Preset selector (`Flat`, `Bass Boost`, `Vocal`, `Treble`, `Rock`, `Custom`),
-    5 FxSound effect sliders, Master Gain slider, 10-band vertical EQ sliders
-    aligned to FxSound's default 10-band center frequencies, Reset EQ, live peak
-    meter, status/format readout, and Sound Settings shortcut.
+- DfxDsp loads its rear, side, center and subwoofer engines (about 1.6 MB each)
+  only for formats that have those channels.
+- Native Win32 window (`rustysound-ui`): dark, per-monitor DPI aware, standard
+  controls with custom drawing, so keyboard and screen readers work.
+  - Sliders: click to jump, wheel to nudge, double-click, Ctrl+click or Delete
+    to go back to neutral.
+  - Reset can be undone, and "Custom" keeps the user's mix while trying presets.
+  - Minimize goes to the tray; the tray menu has Open, Effects and Exit.
+  - A second start brings the running window to the front.
+  - Windows high contrast mode falls back to system drawing.
 - Durable INI settings (`%APPDATA%\RustySound\settings.ini`) covering effects,
   5 FxSound knobs, 10-band EQ, preamp, selected preset, output device, and
   `auto_start`.
@@ -41,14 +43,12 @@ routing through the original FxSound `DfxDsp` C++ engine and a native Win32 UI.
   `--dsp-self-test`, `--original-dsp-self-test`, and `--audio-smoke-test`.
 - Verified locally with `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo test --workspace`, and `cargo build --workspace --release`
-  (~497 KB exe, ~12.96 MB Private Bytes / ~23.02 MB Working Set median with GUI
-  open vs FxSound 1.2.16.0 at 15.64 MB Private Bytes / 28.21 MB Working Set).
+  `cargo test --workspace`, and `cargo build --workspace --release`.
+  Measurements are in the README.
 
 ## Not implemented yet
 
-- System tray icon, minimize-to-tray, global hotkeys, and user-created preset
-  files (`.fac` import/export).
+- Global hotkeys and user-created preset files (`.fac` import/export).
 - Live spectrum visualizer rendered from `DfxDsp::getSpectrumBandValues`.
 - Windows installer/packaging and CI-published release artifacts.
 - Long-duration endurance benchmarks (2+ hours) with identical continuous audio

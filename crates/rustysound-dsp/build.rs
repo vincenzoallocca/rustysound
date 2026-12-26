@@ -20,8 +20,15 @@ fn main() {
         .to_path_buf();
     let dsp_root = repository_root.join("dsp");
     let project = dsp_root.join("RustySoundDfxDsp.vcxproj");
-    emit_changed_files(&dsp_root);
-    emit_changed_files(&repository_root.join("audiopassthru").join("include"));
+    // Cargo scans these directories recursively.
+    println!("cargo:rerun-if-changed={}", dsp_root.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        repository_root.join("audiopassthru/include").display()
+    );
+    // Build outside dsp/, otherwise the outputs themselves trigger a rebuild.
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let library_dir = out_dir.join("dfxdsp");
 
     let msbuild = find_msbuild().expect(
         "FxSound DSP requires Visual Studio MSBuild. Install Visual Studio Build Tools with the C++ workload.",
@@ -29,11 +36,14 @@ fn main() {
     let status = Command::new(msbuild)
         .arg(&project)
         .args(["/m", "/p:Configuration=Release", "/p:Platform=x64"])
+        .arg(format!("/p:OutDir={}\\", library_dir.display()))
+        .arg(format!("/p:IntDir={}\\", out_dir.join("obj").display()))
+        // Compile the ~120 C/C++ files in parallel.
+        .env("CL", "/MP")
         .status()
         .expect("failed to start MSBuild for the original FxSound DSP");
     assert!(status.success(), "building the original FxSound DSP failed");
 
-    let library_dir = repository_root.join("lib").join("Release-x64");
     let library = library_dir.join("RustySoundDfxDsp.lib");
     assert!(
         library.exists(),
@@ -51,7 +61,9 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", library_dir.display());
     println!("cargo:rustc-link-lib=static=RustySoundDfxDsp");
-    for library in ["user32", "advapi32", "ole32", "winmm", "uuid", "shell32"] {
+    for library in [
+        "user32", "advapi32", "ole32", "winmm", "uuid", "shell32", "shlwapi",
+    ] {
         println!("cargo:rustc-link-lib={library}");
     }
 }
@@ -92,18 +104,4 @@ fn find_msbuild() -> Option<PathBuf> {
     }
 
     Some(PathBuf::from("msbuild.exe"))
-}
-
-fn emit_changed_files(path: &std::path::Path) {
-    println!("cargo:rerun-if-changed={}", path.display());
-    if let Ok(entries) = std::fs::read_dir(path) {
-        for entry in entries.flatten() {
-            let child = entry.path();
-            if child.is_dir() {
-                emit_changed_files(&child);
-            } else {
-                println!("cargo:rerun-if-changed={}", child.display());
-            }
-        }
-    }
 }

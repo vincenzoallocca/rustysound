@@ -1,3 +1,6 @@
+// No console window next to the UI; command-line runs attach to their terminal instead.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -207,7 +210,8 @@ impl rustysound_ui::UiBackend for AppUiBackend {
                 })
                 .map(|d| rustysound_ui::UiDeviceItem {
                     id: d.id,
-                    name: format!("{} ({} Hz, {} ch)", d.name, d.sample_rate_hz, d.channels),
+                    name: d.name,
+                    is_default: d.is_default,
                 })
                 .collect(),
             Err(_) => Vec::new(),
@@ -247,7 +251,7 @@ impl rustysound_ui::UiBackend for AppUiBackend {
         let Some(engine) = &self.engine else {
             return rustysound_ui::UiStatus {
                 running: false,
-                status_text: "Stopped — click Start Audio to route system sound".to_owned(),
+                status_text: "Stopped. Press Start to enhance your sound.".to_owned(),
                 detail_text: String::new(),
                 routing_hint: String::new(),
                 peak_level: 0.0,
@@ -260,44 +264,46 @@ impl rustysound_ui::UiBackend for AppUiBackend {
                 ("Stopped".to_owned(), String::new(), String::new())
             }
             rustysound_audio::EngineState::Starting => (
-                "Starting audio engine...".to_owned(),
+                "Starting…".to_owned(),
                 String::new(),
                 String::new(),
             ),
             rustysound_audio::EngineState::Running => {
-                let status = "Active — live WASAPI loopback → original FxSound DfxDsp".to_owned();
+                let status = if snap.capture_is_default {
+                    "Enhancing everything you play"
+                } else {
+                    "Ready, waiting for sound from Windows"
+                }
+                .to_owned();
                 let detail = format!(
-                    "{} ({} Hz, {} ch)  →  {} ({} Hz, {} ch)  •  underruns: {}",
-                    snap.capture_device_name,
-                    snap.capture_sample_rate_hz,
-                    snap.capture_channels,
+                    "Playing on {}, {} kHz, {} channels, {} dropouts",
                     snap.output_device_name,
-                    snap.output_sample_rate_hz,
+                    f64::from(snap.output_sample_rate_hz) / 1000.0,
                     snap.output_channels,
                     snap.underruns
                 );
                 let hint = if snap.capture_is_default {
                     String::new()
                 } else {
-                    "Tip: set 'FxSound Speakers' as your Windows default output to hear processed audio."
+                    "Windows is not sending sound here. Choose FxSound Speakers as the output in Sound settings."
                         .to_owned()
                 };
                 (status, detail, hint)
             }
             rustysound_audio::EngineState::WaitingForVirtualDriver => (
-                "Waiting for FxSound Audio Enhancer virtual driver...".to_owned(),
-                "Install FxSound (virtual audio driver) so RustySound can capture system audio."
+                "FxSound audio driver not found".to_owned(),
+                "Install FxSound once to add its driver. RustySound connects as soon as it appears."
                     .to_owned(),
                 String::new(),
             ),
             rustysound_audio::EngineState::Reconnecting(reason) => (
-                "Reconnecting audio stream...".to_owned(),
+                "Reconnecting to your audio device…".to_owned(),
                 reason,
                 String::new(),
             ),
             rustysound_audio::EngineState::Error(error) => (
-                format!("Audio error: {error}"),
-                String::new(),
+                "Sound is not being enhanced".to_owned(),
+                error,
                 String::new(),
             ),
         };
@@ -336,6 +342,12 @@ fn start_audio_engine(
 
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
+    #[cfg(windows)]
+    if arguments.len() > 1 {
+        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+        // SAFETY: no pointers involved; it only fails when there is no parent console.
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
 
     if arguments.iter().any(|argument| argument == "--route-check") {
         let selected_output_id = arguments
@@ -436,41 +448,38 @@ fn main() {
     }
 
     let settings = load_settings();
-    println!("{} — live audio build", rustysound_core::PROJECT_NAME);
-    println!(
-        "Settings loaded: enabled={}, preset={}, preamp={:.1} dB, auto_start={}",
-        settings.effects.enabled,
-        settings.selected_preset,
-        settings.effects.master_gain_db,
-        settings.auto_start
-    );
-
-    let enumeration = std::thread::spawn(print_audio_devices);
-    match enumeration.join() {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => eprintln!("WASAPI enumeration unavailable: {error:?}"),
-        Err(_) => eprintln!("WASAPI enumeration worker panicked"),
-    }
-
     let control = Arc::new(SharedDspControl::new(settings.clone()));
     let no_autostart = arguments.iter().any(|arg| arg == "--no-autostart");
     let headless = arguments.iter().any(|arg| arg == "--headless");
 
     if headless {
+        if let Err(error) = print_audio_devices() {
+            eprintln!("WASAPI enumeration unavailable: {error:?}");
+        }
         let mut engine = start_audio_engine(settings.output_device_id.clone(), control);
         println!("Running headless loopback engine (press Ctrl+C to stop)...");
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
             let snap = engine.snapshot();
             println!(
-                "state={:?} peak={:.3} {} -> {}",
-                snap.state, snap.peak_level, snap.capture_device_name, snap.output_device_name
+                "state={:?} peak={:.3} underruns={} dropped={} {} -> {}",
+                snap.state,
+                snap.peak_level,
+                snap.underruns,
+                snap.dropped_frames,
+                snap.capture_device_name,
+                snap.output_device_name
             );
             if matches!(snap.state, rustysound_audio::EngineState::Error(_)) {
                 break;
             }
         }
         engine.stop();
+        return;
+    }
+
+    // Two instances would process and play the same sound twice.
+    if rustysound_ui::activate_running_window() {
         return;
     }
 

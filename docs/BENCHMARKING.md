@@ -3,12 +3,9 @@
 ## Current state
 
 The repository includes a Windows process sampler at
-`tools/benchmark-process.ps1`. No valid before/after result exists yet:
-RustySound does not currently run a live audio path, and the original FxSound
-and RustySound have not been measured on the same machine and workload.
-
-Do not describe a memory reduction as achieved until the comparison below has
-been run against release builds on the same Windows installation.
+`tools/benchmark-process.ps1`. A first short comparison with FxSound 1.2.16.0
+(three alternating runs, 3 to 8 second samples) is in `docs/benchmarks/` and
+summarized in the README. The longer protocol below has not been run yet.
 
 ## Process sampler
 
