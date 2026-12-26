@@ -38,20 +38,20 @@ Caricati con il codice originale di FxSound o con RustySound, danno la stessa us
 
 ## Avvio rapido
 
-Il modo più semplice è scaricare l'eseguibile dall'[ultima release](https://github.com/vincenzoallocca/rustysound/releases/latest): non si installa. Servono comunque Windows a 64 bit e il driver di FxSound; per compilarlo da te servono anche gli altri strumenti qui sotto.
-
-Servono Windows 10 o 11 a 64 bit, [FxSound installato](https://download.fxsound.com/fxsoundlatest) per il driver, Rust e i Visual Studio Build Tools con C++.
-
-```powershell
-cargo build --workspace --release
-.\target\release\rustysound-app.exe
-```
+Servono Windows 10 o 11 a 64 bit e [FxSound installato](https://download.fxsound.com/fxsoundlatest), per il suo driver. Poi scarica l'eseguibile dall'[ultima release](https://github.com/vincenzoallocca/rustysound/releases/latest): non richiede installazione.
 
 1. Chiudi FxSound: le due app non devono elaborare l'audio insieme.
 2. Nelle impostazioni audio di Windows scegli **FxSound Speakers** come uscita.
 3. In RustySound scegli le tue casse o cuffie e premi **Start**.
 
 Quando chiudi RustySound, rimetti in Windows la tua uscita abituale, altrimenti non sentirai nulla.
+
+Per compilarlo da te servono Rust e i Visual Studio Build Tools con C++:
+
+```powershell
+cargo build --workspace --release
+.\target\release\rustysound-app.exe
+```
 
 ## Cosa è cambiato
 
@@ -80,7 +80,7 @@ Il suono non cambia: rispetto alla versione Rust precedente, l'uscita del DSP è
 - **Metodo:** 3 giri alternati tra le due app, mediana. 1 MB = 1.048.576 byte.
 - **Audio in corso:** un tono di prova verso FxSound Speakers, con gli effetti attivi in entrambe le app ma con preset diversi.
 - **CPU:** molto bassa in entrambe e troppo variabile per dichiarare un vincitore.
-- **Peso:** eseguibile della v0.2.0. La RAM è stata misurata sulla build precedente all'aggiunta dei preset originali.
+- **Peso:** eseguibile della v0.2.0. La RAM della tabella è stata misurata poco prima di aggiungere i preset originali; ricontrollata sulla v0.2.0 a finestra aperta, resta tra 5,8 e 5,9 MB.
 - **Dati grezzi:** [docs/benchmarks](docs/benchmarks/2026-12-26-fxsound-vs-rustysound.csv).
 
 ## Documentazione
