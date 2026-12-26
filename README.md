@@ -1,6 +1,6 @@
 # RustySound
 
-FxSound per Windows, riscritto in Rust: stesso motore audio, molta meno RAM, un solo file da meno di 500 KB.
+FxSound per Windows, riscritto in Rust: stesso motore audio, molta meno RAM, un solo file da circa 500 KB.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/rustysound/confronto-dark.svg">
@@ -15,7 +15,7 @@ FxSound per Windows, riscritto in Rust: stesso motore audio, molta meno RAM, un 
 | Working set, in tray | 28,42 MB | **18,78 MB** | **-34%** |
 | Working set, finestra aperta | 33,40 MB | **18,69 MB** | **-44%** |
 | Working set, audio in corso | 33,82 MB | **18,78 MB** | **-44%** |
-| Eseguibile | 3,66 MB | **0,48 MB** | **-87%** |
+| Eseguibile | 3,66 MB | **0,49 MB** | **-87%** |
 
 > RustySound usa ancora il driver audio virtuale di FxSound, quindi FxSound va installato una volta. Il confronto sul peso riguarda i due eseguibili, non l'installazione completa.
 
@@ -23,18 +23,32 @@ FxSound per Windows, riscritto in Rust: stesso motore audio, molta meno RAM, un 
 
 ![Finestra di RustySound con effetti, equalizzatore a 10 bande e livello di uscita](docs/img/rustysound/window.png)
 
-- **Tutto in una finestra:** 5 effetti, equalizzatore a 10 bande, preset, uscita audio e livello.
+- **Tutto in una finestra:** 5 effetti, equalizzatore a 10 bande, i 13 preset originali di FxSound, uscita audio e livello.
 - **Slider comodi:** un clic salta al punto, la rotella regola, il doppio clic torna a zero.
 - **Provare senza perdere nulla:** Reset si annulla e, finché l'app è aperta, "Custom" conserva il tuo mix mentre provi i preset.
 - **Ti dice cosa non va:** avvisa se Windows manda l'audio altrove o se il volume distorce, e indica come rimediare.
 - **Resta in disparte:** ridotta a icona va nella tray e continua a lavorare.
 - **Accessibile:** si usa da tastiera, comunica i valori agli screen reader e rispetta il contrasto elevato di Windows.
 
+## I preset originali
+
+Sono gli stessi 13 di FxSound, con effetti, guadagni e frequenze presi dai suoi file `.fac`: General, Movies, TV, Transcription, Music, Voice, Volume Boost, Gaming, Classic Processing, Light Processing, Bass Boost, Streaming Video e Default.
+
+Caricati con il codice originale di FxSound o con RustySound, danno la stessa uscita bit per bit (stereo a 48 kHz).
+
 ## Avvio rapido
 
 Il codice di RustySound è nel branch [`rust-edition`](https://github.com/vincenzoallocca/rustysound/tree/rust-edition); `main` contiene l'app FxSound originale in C++.
 
-Servono Windows 10 o 11 a 64 bit, [FxSound installato](https://download.fxsound.com/fxsoundlatest) per il driver, Rust e i Visual Studio Build Tools con C++.
+Servono Windows 10 o 11 a 64 bit e [FxSound installato](https://download.fxsound.com/fxsoundlatest), per il suo driver. Poi scarica l'eseguibile dall'[ultima release](https://github.com/vincenzoallocca/rustysound/releases/latest): non richiede installazione.
+
+1. Chiudi FxSound: le due app non devono elaborare l'audio insieme.
+2. Nelle impostazioni audio di Windows scegli **FxSound Speakers** come uscita.
+3. In RustySound scegli le tue casse o cuffie e premi **Start**.
+
+Quando chiudi RustySound, rimetti in Windows la tua uscita abituale, altrimenti non sentirai nulla.
+
+Per compilarlo da te servono Rust e i Visual Studio Build Tools con C++:
 
 ```powershell
 git clone -b rust-edition https://github.com/vincenzoallocca/rustysound.git
@@ -42,12 +56,6 @@ cd rustysound
 cargo build --workspace --release
 .\target\release\rustysound-app.exe
 ```
-
-1. Chiudi FxSound: le due app non devono elaborare l'audio insieme.
-2. Nelle impostazioni audio di Windows scegli **FxSound Speakers** come uscita.
-3. In RustySound scegli le tue casse o cuffie e premi **Start**.
-
-Quando chiudi RustySound, rimetti in Windows la tua uscita abituale, altrimenti non sentirai nulla.
 
 ## Cosa è cambiato
 
@@ -76,6 +84,7 @@ Il suono non cambia: rispetto alla versione Rust precedente, l'uscita del DSP è
 - **Metodo:** 3 giri alternati tra le due app, mediana. 1 MB = 1.048.576 byte.
 - **Audio in corso:** un tono di prova verso FxSound Speakers, con gli effetti attivi in entrambe le app ma con preset diversi.
 - **CPU:** molto bassa in entrambe e troppo variabile per dichiarare un vincitore.
+- **Peso:** eseguibile della v0.2.0. La RAM della tabella è stata misurata poco prima di aggiungere i preset originali; ricontrollata sulla v0.2.0 a finestra aperta, resta tra 5,8 e 5,9 MB.
 - **Dati grezzi:** [docs/benchmarks](docs/benchmarks/2026-12-26-fxsound-vs-rustysound.csv).
 
 ## Documentazione
