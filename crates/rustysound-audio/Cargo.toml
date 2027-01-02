@@ -9,6 +9,12 @@ rust-version.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.28"
+# Already built for wasapi; windows-sys has no COM interfaces.
+windows = { version = "0.62", default-features = false, features = [
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+] }
 windows-sys = { version = "0.61", features = [
+    "Win32_System_Com",
     "Win32_System_Threading",
 ] }

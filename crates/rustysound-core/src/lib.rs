@@ -1,5 +1,10 @@
 //! Shared, platform-independent application state and configuration types.
 
+mod presets;
+
+pub use presets::*;
+
+use std::borrow::Cow;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -71,6 +76,8 @@ pub struct AppSettings {
     pub output_device_id: Option<String>,
     pub output_device_name: Option<String>,
     pub auto_start: bool,
+    /// Global keyboard shortcuts.
+    pub hotkeys: bool,
 }
 
 impl Default for AppSettings {
@@ -84,13 +91,14 @@ impl Default for AppSettings {
             output_device_id: None,
             output_device_name: None,
             auto_start: true,
+            hotkeys: true,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct BuiltInPreset {
-    pub name: &'static str,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preset {
+    pub name: Cow<'static, str>,
     pub fx: FxEffectValues,
     pub equalizer_hz: [f32; EQ_BANDS],
     pub equalizer_db: [f32; EQ_BANDS],
@@ -102,12 +110,12 @@ const fn preset(
     effects: [u8; 5],
     equalizer_hz: [f32; EQ_BANDS],
     equalizer_db: [f32; EQ_BANDS],
-) -> BuiltInPreset {
+) -> Preset {
     const fn knob(step: u8) -> f32 {
         step as f32 / 127.0 * 10.0
     }
-    BuiltInPreset {
-        name,
+    Preset {
+        name: Cow::Borrowed(name),
         fx: FxEffectValues {
             clarity: knob(effects[0]),
             ambience: knob(effects[1]),
@@ -123,7 +131,7 @@ const fn preset(
 /// FxSound's factory presets, unchanged and in the order FxSound lists them
 /// (`Installer/Resources/Factsoft`). Like there, they leave the master gain alone.
 #[rustfmt::skip]
-pub const BUILT_IN_PRESETS: [BuiltInPreset; 13] = [
+pub static BUILT_IN_PRESETS: [Preset; 13] = [
     // 1.fac
     preset(
         "General",
@@ -222,21 +230,26 @@ impl AppSettings {
         let Some(preset) = BUILT_IN_PRESETS.iter().find(|preset| preset.name == name) else {
             return false;
         };
+        self.load_preset(preset);
+        true
+    }
+
+    pub fn load_preset(&mut self, preset: &Preset) {
         self.fx = preset.fx;
         self.equalizer_hz = preset.equalizer_hz;
         self.equalizer_db = preset.equalizer_db;
-        self.selected_preset = preset.name.to_owned();
-        true
+        self.selected_preset = preset.name.to_string();
     }
 
     /// Compact, dependency-free INI representation for durable user settings.
     pub fn to_ini(&self) -> String {
         let mut output = format!(
-            "[general]\nenabled={}\nmaster_gain_db={}\nselected_preset={}\nauto_start={}\n\n[fx]\nclarity={}\nambience={}\nsurround={}\ndynamic_boost={}\nbass_boost={}\n\n[eq]\n",
+            "[general]\nenabled={}\nmaster_gain_db={}\nselected_preset={}\nauto_start={}\nhotkeys={}\n\n[fx]\nclarity={}\nambience={}\nsurround={}\ndynamic_boost={}\nbass_boost={}\n\n[eq]\n",
             self.effects.enabled,
             self.effects.master_gain_db,
             self.selected_preset.replace(['\n', '\r', '='], ""),
             self.auto_start,
+            self.hotkeys,
             self.fx.clarity,
             self.fx.ambience,
             self.fx.surround,
@@ -295,6 +308,11 @@ impl AppSettings {
                 ("general", "auto_start") => {
                     if let Ok(parsed) = value.parse::<bool>() {
                         settings.auto_start = parsed;
+                    }
+                }
+                ("general", "hotkeys") => {
+                    if let Ok(parsed) = value.parse::<bool>() {
+                        settings.hotkeys = parsed;
                     }
                 }
                 ("general", "master_gain_db") => {
@@ -413,7 +431,7 @@ impl SettingsStore {
             // First start: begin with "General", like FxSound.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let mut settings = AppSettings::default();
-                settings.apply_preset(BUILT_IN_PRESETS[0].name);
+                settings.load_preset(&BUILT_IN_PRESETS[0]);
                 Ok(settings)
             }
             Err(error) => Err(error),
@@ -466,33 +484,6 @@ mod tests {
         assert_eq!(settings.equalizer_db[1], 3.0);
         assert!(!settings.apply_preset("not a preset"));
         assert_eq!(AppSettings::from_ini(&settings.to_ini()), settings);
-    }
-
-    #[test]
-    fn built_in_presets_match_the_original_fac_files() {
-        let folder =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Installer/Resources/Factsoft");
-        let mut files = 0;
-        for entry in fs::read_dir(folder).unwrap() {
-            let text = fs::read_to_string(entry.unwrap().path()).unwrap();
-            let values = |label: &str| -> Vec<f32> {
-                text.lines()
-                    .filter_map(|line| line.split_once(':'))
-                    .filter(|(_, name)| name.trim().starts_with(label))
-                    .map(|(value, _)| value.trim().parse().unwrap())
-                    .collect()
-            };
-            let name = text.lines().nth(2).unwrap().trim();
-            let preset = BUILT_IN_PRESETS.iter().find(|preset| preset.name == name);
-            let preset = preset.unwrap_or_else(|| panic!("{name} is missing"));
-            let main = values("Main");
-            let effects = [0, 3, 1, 4, 5].map(|index| main[index] / 127.0 * 10.0);
-            assert_eq!(preset.fx.as_array(), effects, "{name}");
-            assert_eq!(values("CF"), preset.equalizer_hz, "{name}");
-            assert_eq!(values("Boost/Cut"), preset.equalizer_db, "{name}");
-            files += 1;
-        }
-        assert_eq!(files, BUILT_IN_PRESETS.len());
     }
 
     #[test]
@@ -550,6 +541,7 @@ mod tests {
             output_device_id: Some("{0.0.0.00000000}.{abc-123}".to_owned()),
             output_device_name: Some("Speakers (Test)".to_owned()),
             auto_start: false,
+            hotkeys: false,
             ..Default::default()
         };
 

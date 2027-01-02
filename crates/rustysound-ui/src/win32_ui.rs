@@ -6,8 +6,13 @@ use crate::paint::{
     DISABLED, MUTED, TEXT,
 };
 use crate::{UiBackend, UiDeviceItem};
-use rustysound_core::{AppSettings, SettingsStore, BUILT_IN_PRESETS, EQ_BANDS};
+use rustysound_core::{
+    clean_preset_name, delete_user_preset, is_reserved_preset_name, load_user_presets,
+    save_user_preset, user_presets_folder, AppSettings, Preset, SettingsStore, BUILT_IN_PRESETS,
+    EQ_BANDS, MAX_PRESET_NAME,
+};
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::core::w;
@@ -29,14 +34,18 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{CreateMutexW, Sleep};
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::Controls::{
-    GetComboBoxInfo, InitCommonControlsEx, SetWindowTheme, CDDS_PREPAINT, CDIS_FOCUS, CDIS_HOT,
-    CDIS_SELECTED, CDRF_SKIPDEFAULT, COMBOBOXINFO, ICC_BAR_CLASSES, ICC_STANDARD_CLASSES,
-    INITCOMMONCONTROLSEX, NMCUSTOMDRAW, NMHDR, NM_CUSTOMDRAW, TBM_GETCHANNELRECT, TBM_GETTHUMBRECT,
-    TBM_SETPAGESIZE, TBM_SETPOS, TBM_SETRANGEMAX, TBM_SETTHUMBLENGTH, TBS_BOTH, TBS_FIXEDLENGTH,
-    TBS_HORZ, TBS_NOTICKS, TBS_REVERSED, TBS_VERT, TB_ENDTRACK,
+    GetComboBoxInfo, InitCommonControlsEx, SetWindowTheme, CDDS_PREPAINT, CDIS_DISABLED,
+    CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED, CDRF_SKIPDEFAULT, COMBOBOXINFO, EM_SETLIMITTEXT,
+    EM_SETSEL, ICC_BAR_CLASSES, ICC_STANDARD_CLASSES, INITCOMMONCONTROLSEX, NMCUSTOMDRAW, NMHDR,
+    NM_CUSTOMDRAW, TBM_GETCHANNELRECT, TBM_GETTHUMBRECT, TBM_SETPAGESIZE, TBM_SETPOS,
+    TBM_SETRANGEMAX, TBM_SETTHUMBLENGTH, TBS_BOTH, TBS_FIXEDLENGTH, TBS_HORZ, TBS_NOTICKS,
+    TBS_REVERSED, TBS_VERT, TB_ENDTRACK,
 };
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_DELETE};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetFocus, RegisterHotKey, SetFocus, UnregisterHotKey, MOD_ALT, MOD_CONTROL,
+    MOD_NOREPEAT, VK_DELETE, VK_NEXT, VK_PRIOR,
+};
 use windows_sys::Win32::UI::Shell::{
     DefSubclassProc, SetWindowSubclass, ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE,
     NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
@@ -50,6 +59,12 @@ const ID_OUTPUT: usize = 1004;
 const ID_REFRESH: usize = 1005;
 const ID_RESET_EQ: usize = 1006;
 const ID_SOUND_SETTINGS: usize = 1007;
+const ID_SAVE_PRESET: usize = 1008;
+const ID_DELETE_PRESET: usize = 1009;
+const ID_PRESET_NAME: usize = 1010;
+/// What Windows sends for Enter and Esc.
+const ID_OK: usize = 1;
+const ID_CANCEL: usize = 2;
 const ID_FX: usize = 1100; // 1100..=1104
 const ID_MASTER_GAIN: usize = 1110;
 const ID_EQ: usize = 1200; // 1200..=1209
@@ -66,6 +81,23 @@ const WM_ACTIVATE_WINDOW: u32 = WM_APP + 2;
 const MENU_OPEN: i32 = 1;
 const MENU_EFFECTS: i32 = 2;
 const MENU_EXIT: i32 = 3;
+const MENU_HOTKEYS: i32 = 4;
+const MENU_PRESETS: i32 = 5;
+
+/// What a global shortcut does, and its key together with Ctrl+Alt. Not letters that
+/// European keyboards use with AltGr, which Windows cannot tell from Ctrl+Alt.
+const HOTKEY_EFFECTS: i32 = 1;
+const HOTKEY_WINDOW: i32 = 2;
+const HOTKEY_NEXT_PRESET: i32 = 3;
+const HOTKEY_PREVIOUS_PRESET: i32 = 4;
+const HOTKEY_NEXT_OUTPUT: i32 = 5;
+const HOTKEYS: [(i32, u32, &str); 5] = [
+    (HOTKEY_EFFECTS, 'F' as u32, "Ctrl+Alt+F"),
+    (HOTKEY_WINDOW, 'R' as u32, "Ctrl+Alt+R"),
+    (HOTKEY_NEXT_PRESET, VK_NEXT as u32, "Ctrl+Alt+Page Down"),
+    (HOTKEY_PREVIOUS_PRESET, VK_PRIOR as u32, "Ctrl+Alt+Page Up"),
+    (HOTKEY_NEXT_OUTPUT, 'U' as u32, "Ctrl+Alt+U"),
+];
 
 const TIMER_STATUS: usize = 1;
 const TIMER_INTERVAL_MS: u32 = 50;
@@ -90,6 +122,7 @@ const EFFECTS_CARD: RECT = rect(24, 156, 340, 288);
 const EQ_CARD: RECT = rect(380, 156, 476, 288);
 const SEPARATOR: RECT = rect(44, 390, 300, 1);
 const METER: RECT = rect(72, 464, 784, 6);
+const PRESET_FIELD: RECT = rect(24, 108, 180, 30);
 
 const fn rect(x: i32, y: i32, width: i32, height: i32) -> RECT {
     RECT {
@@ -110,6 +143,8 @@ struct View {
     /// Sound does not reach the app until the user fixes the Windows output.
     needs_routing: bool,
     high_contrast: bool,
+    /// The preset list is replaced by a field for a new name.
+    naming: bool,
     meter: f32,
     /// Control to focus again when the window is reactivated.
     focus: HWND,
@@ -151,6 +186,9 @@ struct State {
     start_stop: HWND,
     effects: HWND,
     preset: HWND,
+    preset_name: HWND,
+    save_preset: HWND,
+    delete_preset: HWND,
     output: HWND,
     reset: HWND,
     sound_settings: HWND,
@@ -163,7 +201,15 @@ struct State {
     before_reset: Option<([f32; EQ_BANDS], String)>,
     /// The user's own mix, kept while they try the built-in presets.
     custom: Option<AppSettings>,
+    /// The built-in presets, then the user's own.
+    presets: Vec<Preset>,
+    presets_folder: Option<PathBuf>,
+    /// The user's preset the current sound started from: the name offered when saving.
+    own_preset: String,
     clipped_at: Option<Instant>,
+    notice: Option<(String, Instant)>,
+    fxsound_open: bool,
+    fxsound_checked_at: Option<Instant>,
 }
 
 thread_local! {
@@ -177,6 +223,7 @@ thread_local! {
             effects_on: true,
             needs_routing: false,
             high_contrast: false,
+            naming: false,
             meter: 0.0,
             focus: null_mut(),
         })
@@ -322,11 +369,20 @@ impl State {
             rect(24, 88, 200, 18),
             Font::Small,
         )?;
-        self.preset = self.combo(ID_PRESET, rect(24, 108, 340, 240))?;
-        for preset in &BUILT_IN_PRESETS {
-            let name = wide(preset.name);
-            SendMessageW(self.preset, CB_ADDSTRING, 0, name.as_ptr() as LPARAM);
-        }
+        self.preset = self.combo(ID_PRESET, rect(24, 108, 180, 240))?;
+        self.preset_name = self.add(
+            w!("EDIT"),
+            "",
+            WS_TABSTOP | ES_AUTOHSCROLL as u32,
+            ID_PRESET_NAME,
+            rect(34, 114, 160, 19),
+            Font::Body,
+        )?;
+        ShowWindow(self.preset_name, SW_HIDE);
+        SendMessageW(self.preset_name, EM_SETLIMITTEXT, MAX_PRESET_NAME, 0);
+        let (save, delete) = (rect(212, 108, 72, 30), rect(292, 108, 72, 30));
+        self.save_preset = self.button("Save", BS_PUSHBUTTON, ID_SAVE_PRESET, save)?;
+        self.delete_preset = self.button("Delete", BS_PUSHBUTTON, ID_DELETE_PRESET, delete)?;
         self.label(
             "Output",
             LABEL_MUTED,
@@ -558,10 +614,7 @@ impl State {
             };
             set_text(label, &text);
         }
-        let preset = BUILT_IN_PRESETS
-            .iter()
-            .position(|preset| preset.name == settings.selected_preset)
-            .unwrap_or(BUILT_IN_PRESETS.len());
+        let preset = self.preset_index().unwrap_or(self.presets.len());
         self.select_preset(preset);
         set_text(
             self.reset,
@@ -583,6 +636,232 @@ impl State {
             SendMessageW(self.preset, CB_ADDSTRING, 0, w!("Custom") as LPARAM);
         }
         SendMessageW(self.preset, CB_SETCURSEL, index, 0);
+        if !VIEW.get().naming {
+            self.show_delete(index);
+        }
+    }
+
+    unsafe fn show_delete(&self, index: usize) {
+        let own = (BUILT_IN_PRESETS.len()..self.presets.len()).contains(&index);
+        if !own && GetFocus() == self.delete_preset {
+            SetFocus(self.preset);
+        }
+        EnableWindow(self.delete_preset, own.into());
+    }
+
+    /// None while the sound is the user's own mix.
+    fn preset_index(&self) -> Option<usize> {
+        self.presets
+            .iter()
+            .position(|preset| preset.name == self.settings.selected_preset)
+    }
+
+    unsafe fn list_presets(&mut self) {
+        self.presets = BUILT_IN_PRESETS.to_vec();
+        if let Some(folder) = &self.presets_folder {
+            self.presets.extend(load_user_presets(folder));
+        }
+        SendMessageW(self.preset, CB_RESETCONTENT, 0, 0);
+        for preset in &self.presets {
+            let name = wide(&preset.name);
+            SendMessageW(self.preset, CB_ADDSTRING, 0, name.as_ptr() as LPARAM);
+        }
+        // A file that was removed or edited meanwhile: what is playing stays.
+        let settings = &self.settings;
+        let same = self.preset_index().is_some_and(|index| {
+            let preset = &self.presets[index];
+            preset.fx == settings.fx
+                && preset.equalizer_hz == settings.equalizer_hz
+                && preset.equalizer_db == settings.equalizer_db
+        });
+        if !same {
+            self.settings.selected_preset = "Custom".to_owned();
+        } else if !is_reserved_preset_name(&self.settings.selected_preset) {
+            self.own_preset = self.settings.selected_preset.clone();
+        }
+        if self.custom.is_some() {
+            SendMessageW(self.preset, CB_ADDSTRING, 0, w!("Custom") as LPARAM);
+        }
+    }
+
+    unsafe fn choose_preset(&mut self, index: usize) {
+        let is_custom = self.preset_index().is_none();
+        if let Some(preset) = self.presets.get(index) {
+            if is_custom {
+                self.custom = Some(self.settings.clone());
+            }
+            self.own_preset = if index < BUILT_IN_PRESETS.len() {
+                String::new()
+            } else {
+                preset.name.to_string()
+            };
+            self.settings.load_preset(preset);
+        } else if let (false, Some(custom)) = (is_custom, &self.custom) {
+            self.settings.fx = custom.fx;
+            self.settings.equalizer_hz = custom.equalizer_hz;
+            self.settings.equalizer_db = custom.equalizer_db;
+            self.settings.selected_preset = custom.selected_preset.clone();
+        }
+        self.before_reset = None;
+        self.commit();
+    }
+
+    /// Swap the preset list for a name field, or back.
+    unsafe fn show_naming(&mut self, naming: bool) {
+        update_view(|view| view.naming = naming);
+        let (shown, hidden) = if naming {
+            (self.preset_name, self.preset)
+        } else {
+            (self.preset, self.preset_name)
+        };
+        ShowWindow(shown, SW_SHOW);
+        if naming {
+            set_text(self.preset_name, &self.own_preset);
+            SendMessageW(self.preset_name, EM_SETSEL, 0, -1);
+            set_text(self.delete_preset, "Cancel");
+            EnableWindow(self.delete_preset, 1);
+            self.show_replaces();
+        } else {
+            set_text(self.save_preset, "Save");
+            set_text(self.delete_preset, "Delete");
+            self.show_delete(self.preset_index().unwrap_or(self.presets.len()));
+        }
+        SetFocus(shown);
+        ShowWindow(hidden, SW_HIDE);
+        InvalidateRect(self.hwnd, null(), 0);
+    }
+
+    unsafe fn show_replaces(&self) {
+        let replaces = self.own_preset_named(&self.typed_name()).is_some();
+        set_text(self.save_preset, if replaces { "Replace" } else { "Save" });
+    }
+
+    unsafe fn typed_name(&self) -> String {
+        let mut text = [0_u16; MAX_PRESET_NAME + 1];
+        let length = GetWindowTextW(self.preset_name, text.as_mut_ptr(), text.len() as i32);
+        clean_preset_name(&String::from_utf16_lossy(&text[..length as usize]))
+    }
+
+    fn own_preset_named(&self, name: &str) -> Option<&Preset> {
+        // File names are the same in capitals, so these are too.
+        self.presets[BUILT_IN_PRESETS.len()..]
+            .iter()
+            .find(|preset| preset.name.to_lowercase() == name.to_lowercase())
+    }
+
+    unsafe fn save_typed_preset(&mut self) {
+        let name = self.typed_name();
+        if name.is_empty() {
+            return self.notify("Type a name for your preset.".to_owned());
+        }
+        if is_reserved_preset_name(&name) {
+            return self.notify(format!("{name} is already in the list. Use another name."));
+        }
+        let preset = Preset {
+            name: name.clone().into(),
+            fx: self.settings.fx,
+            equalizer_hz: self.settings.equalizer_hz,
+            equalizer_db: self.settings.equalizer_db,
+        };
+        let saved = match &self.presets_folder {
+            Some(folder) => save_user_preset(folder, &preset).map_err(|error| error.to_string()),
+            None => Err("no folder for presets".to_owned()),
+        };
+        if let Err(error) = saved {
+            return self.notify(format!("Could not save the preset: {error}"));
+        }
+        self.list_presets();
+        self.show_naming(false);
+        match self
+            .own_preset_named(&name)
+            .map(|preset| preset.name.clone())
+        {
+            Some(name) => {
+                let index = self.presets.iter().position(|preset| preset.name == name);
+                self.settings.selected_preset = name.to_string();
+                self.choose_preset(index.unwrap_or(0));
+                self.notify(format!("Saved as {name}."));
+            }
+            None => self.notify("Could not read the preset back.".to_owned()),
+        }
+    }
+
+    unsafe fn remove_preset(&mut self, name: &str) {
+        let Some(folder) = &self.presets_folder else {
+            return;
+        };
+        if let Err(error) = delete_user_preset(folder, name) {
+            return self.notify(format!("Could not delete the preset: {error}"));
+        }
+        // The sound stays as it is, so a preset deleted by mistake can be saved again.
+        self.list_presets();
+        self.commit();
+        self.notify(format!("{name} was deleted. Save brings it back."));
+    }
+
+    fn notify(&mut self, text: String) {
+        self.notice = Some((text, Instant::now()));
+    }
+
+    unsafe fn register_hotkeys(&mut self) {
+        let mut taken = Vec::new();
+        for (id, key, name) in HOTKEYS {
+            UnregisterHotKey(self.hwnd, id);
+            let modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+            if self.settings.hotkeys && RegisterHotKey(self.hwnd, id, modifiers, key) == 0 {
+                taken.push(name);
+            }
+        }
+        if !taken.is_empty() {
+            let names = taken.join(", ");
+            self.notify(format!("Another app already uses {names}."));
+        }
+    }
+
+    unsafe fn hotkey(&mut self, id: i32) {
+        let presets = self.presets.len();
+        match id {
+            HOTKEY_EFFECTS => self.toggle_effects(),
+            HOTKEY_NEXT_PRESET => {
+                let next = self.preset_index().map_or(0, |index| index + 1);
+                self.choose_preset(next % presets);
+            }
+            HOTKEY_PREVIOUS_PRESET => {
+                let index = self.preset_index().unwrap_or(0);
+                self.choose_preset((index + presets - 1) % presets);
+            }
+            HOTKEY_NEXT_OUTPUT => {
+                self.list_devices();
+                let current = SendMessageW(self.output, CB_GETCURSEL, 0, 0) as usize;
+                self.choose_output((current + 1) % self.devices.len().max(1));
+            }
+            _ => {}
+        }
+    }
+
+    unsafe fn choose_output(&mut self, index: usize) {
+        if let Some(device) = self.devices.get(index) {
+            self.settings.output_device_id = Some(device.id.clone());
+            self.settings.output_device_name = Some(device.name.clone());
+            self.backend.set_output_device(Some(device.id.clone()));
+            SendMessageW(self.output, CB_SETCURSEL, index, 0);
+            self.save();
+            self.show_status();
+        }
+    }
+
+    /// Keep the output the user has meanwhile picked in Windows.
+    unsafe fn follow_output(&mut self, output_device_id: Option<String>) {
+        if output_device_id.is_some() && output_device_id != self.settings.output_device_id {
+            self.settings.output_device_id = output_device_id;
+            self.list_devices();
+            let current = self
+                .devices
+                .iter()
+                .find(|device| Some(&device.id) == self.settings.output_device_id.as_ref());
+            self.settings.output_device_name = current.map(|device| device.name.clone());
+            self.save();
+        }
     }
 
     unsafe fn apply_theme(&self) {
@@ -672,6 +951,7 @@ impl State {
 
     unsafe fn show_status(&mut self) {
         let mut status = self.backend.status();
+        self.follow_output(status.output_device_id.take());
         if status.peak_level > 1.0 {
             self.clipped_at = Some(Instant::now());
         }
@@ -679,7 +959,21 @@ impl State {
             .clipped_at
             .is_some_and(|at| at.elapsed() < Duration::from_secs(3));
         let needs_routing = !status.routing_hint.is_empty();
-        if clipping && !needs_routing {
+        let checked = self.fxsound_checked_at;
+        if checked.is_none_or(|at| at.elapsed() > Duration::from_secs(1)) {
+            self.fxsound_checked_at = Some(Instant::now());
+            self.fxsound_open = !FindWindowW(null(), w!("FxSoundHotkeys")).is_null();
+        }
+        let noticed = self.notice.take();
+        self.notice = noticed.filter(|(_, at)| at.elapsed() < Duration::from_secs(6));
+        if let Some((text, _)) = &self.notice {
+            status.routing_hint = text.clone();
+        } else if needs_routing {
+            // The backend's own hint.
+        } else if self.fxsound_open && status.running {
+            status.routing_hint =
+                "FxSound is open too: close it, or you hear everything twice.".to_owned();
+        } else if clipping {
             status.routing_hint = "Too loud: lower Master gain to avoid distortion.".to_owned();
         }
         let texts = [status.status_text, status.detail_text, status.routing_hint];
@@ -732,35 +1026,20 @@ impl State {
             }
             ID_EFFECTS => self.toggle_effects(),
             ID_PRESET if notification == CBN_SELCHANGE => {
-                let index = SendMessageW(self.preset, CB_GETCURSEL, 0, 0) as usize;
-                let is_custom = !BUILT_IN_PRESETS
-                    .iter()
-                    .any(|preset| preset.name == self.settings.selected_preset);
-                if let Some(preset) = BUILT_IN_PRESETS.get(index) {
-                    if is_custom {
-                        self.custom = Some(self.settings.clone());
-                    }
-                    self.settings.apply_preset(preset.name);
-                } else if let (false, Some(custom)) = (is_custom, &self.custom) {
-                    self.settings.fx = custom.fx;
-                    self.settings.equalizer_hz = custom.equalizer_hz;
-                    self.settings.equalizer_db = custom.equalizer_db;
-                    self.settings.selected_preset = custom.selected_preset.clone();
-                }
-                self.before_reset = None;
-                self.commit();
+                self.choose_preset(SendMessageW(self.preset, CB_GETCURSEL, 0, 0) as usize);
             }
+            ID_SAVE_PRESET | ID_OK if VIEW.get().naming => self.save_typed_preset(),
+            ID_SAVE_PRESET => self.show_naming(true),
+            ID_CANCEL if VIEW.get().naming => self.show_naming(false),
+            ID_PRESET_NAME if notification == EN_CHANGE => self.show_replaces(),
             ID_OUTPUT if notification == CBN_SELCHANGE => {
-                let index = SendMessageW(self.output, CB_GETCURSEL, 0, 0) as usize;
-                if let Some(device) = self.devices.get(index) {
-                    self.settings.output_device_id = Some(device.id.clone());
-                    self.settings.output_device_name = Some(device.name.clone());
-                    self.backend.set_output_device(Some(device.id.clone()));
-                    self.save();
-                    self.show_status();
-                }
+                self.choose_output(SendMessageW(self.output, CB_GETCURSEL, 0, 0) as usize);
             }
-            ID_REFRESH => self.list_devices(),
+            ID_REFRESH => {
+                self.list_devices();
+                self.list_presets();
+                self.show_settings();
+            }
             ID_RESET_EQ => {
                 let flat = [0.0; EQ_BANDS];
                 let settings = &mut self.settings;
@@ -812,7 +1091,7 @@ impl State {
             InvalidateRect(slider, null(), 0);
             self.backend.apply_settings(&self.settings);
             if id != ID_MASTER_GAIN {
-                self.select_preset(BUILT_IN_PRESETS.len());
+                self.select_preset(self.presets.len());
             }
             match id {
                 ID_MASTER_GAIN => set_text(self.master.1, &format!("{value:+.1} dB")),
@@ -980,6 +1259,8 @@ unsafe fn draw_button(draw: &NMCUSTOMDRAW, id: usize) {
         (false, false) => (CONTROL, TEXT),
         (false, true) => (CONTROL_HOT, TEXT),
     };
+    let disabled = draw.uItemState & CDIS_DISABLED != 0;
+    let text_color = if disabled { DISABLED } else { text_color };
     let mut client = rect(0, 0, 0, 0);
     GetClientRect(hwnd, &mut client);
     let mut text = [0_u16; 32];
@@ -1027,6 +1308,9 @@ unsafe fn draw_window(hdc: HDC, dirty: RECT) {
         fill_round(hdc, view.rect(EFFECTS_CARD), view.px(10), CARD);
         fill_round(hdc, view.rect(EQ_CARD), view.px(10), CARD);
         fill(hdc, view.rect(SEPARATOR), CONTROL);
+        if view.naming {
+            fill_round(hdc, view.rect(PRESET_FIELD), view.px(6), CONTROL);
+        }
         let track = view.rect(METER);
         let radius = (track.bottom - track.top) / 2;
         fill_round(hdc, track, radius, CONTROL);
@@ -1072,11 +1356,52 @@ unsafe fn restore_window(hwnd: HWND) {
     SetForegroundWindow(hwnd);
 }
 
+/// Ask before deleting; the question runs its own message loop, so the state must be free.
+unsafe fn delete_preset(hwnd: HWND) {
+    let mut name = None;
+    with_state(|state| {
+        if VIEW.get().naming {
+            state.show_naming(false);
+        } else if let Some(index) = state.preset_index() {
+            if index >= BUILT_IN_PRESETS.len() {
+                name = Some(state.presets[index].name.to_string());
+            }
+        }
+    });
+    let Some(name) = name else { return };
+    let question = wide(&format!("Delete your preset {name}?"));
+    let flags = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2;
+    if MessageBoxW(hwnd, question.as_ptr(), w!("RustySound"), flags) == IDYES {
+        with_state(|state| state.remove_preset(&name));
+    }
+}
+
+unsafe fn open_presets_folder(hwnd: HWND) {
+    if let Some(folder) = user_presets_folder() {
+        let folder = wide(&folder.to_string_lossy());
+        ShellExecuteW(hwnd, w!("open"), folder.as_ptr(), null(), null(), SW_SHOW);
+    }
+}
+
 unsafe fn show_tray_menu(hwnd: HWND) {
-    let check = if VIEW.get().effects_on { MF_CHECKED } else { 0 };
+    let mut hotkeys = false;
+    with_state(|state| hotkeys = state.settings.hotkeys);
+    let item = |text: &str, hotkey: i32| {
+        let name = HOTKEYS.iter().find(|(id, ..)| hotkeys && *id == hotkey);
+        wide(&name.map_or(text.to_owned(), |(.., name)| format!("{text}\t{name}")))
+    };
+    let checked = |on: bool| if on { MF_CHECKED } else { 0 };
     let menu = CreatePopupMenu();
-    AppendMenuW(menu, 0, MENU_OPEN as usize, w!("Open RustySound"));
-    AppendMenuW(menu, check, MENU_EFFECTS as usize, w!("Effects"));
+    let open = item("Open RustySound", HOTKEY_WINDOW);
+    AppendMenuW(menu, 0, MENU_OPEN as usize, open.as_ptr());
+    let effects = item("Effects", HOTKEY_EFFECTS);
+    let check = checked(VIEW.get().effects_on);
+    AppendMenuW(menu, check, MENU_EFFECTS as usize, effects.as_ptr());
+    AppendMenuW(menu, MF_SEPARATOR, 0, null());
+    let folder = w!("Open presets folder");
+    AppendMenuW(menu, 0, MENU_PRESETS as usize, folder);
+    let shortcuts = w!("Keyboard shortcuts");
+    AppendMenuW(menu, checked(hotkeys), MENU_HOTKEYS as usize, shortcuts);
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
     AppendMenuW(menu, 0, MENU_EXIT as usize, w!("Exit"));
     SetMenuDefaultItem(menu, MENU_OPEN as u32, 0);
@@ -1091,6 +1416,12 @@ unsafe fn show_tray_menu(hwnd: HWND) {
     match choice {
         MENU_OPEN => restore_window(hwnd),
         MENU_EFFECTS => with_state(|state| state.toggle_effects()),
+        MENU_PRESETS => open_presets_folder(hwnd),
+        MENU_HOTKEYS => with_state(|state| {
+            state.settings.hotkeys = !state.settings.hotkeys;
+            state.register_hotkeys();
+            state.save();
+        }),
         MENU_EXIT => {
             DestroyWindow(hwnd);
         }
@@ -1117,6 +1448,19 @@ unsafe extern "system" fn window_proc(
         WM_COMMAND if wparam & 0xffff == ID_SOUND_SETTINGS => {
             let target = w!("ms-settings:sound");
             ShellExecuteW(hwnd, w!("open"), target, null(), null(), SW_SHOW);
+        }
+        WM_COMMAND if wparam & 0xffff == ID_DELETE_PRESET => delete_preset(hwnd),
+        WM_HOTKEY if wparam == HOTKEY_WINDOW as usize => {
+            if IsWindowVisible(hwnd) != 0 {
+                ShowWindow(hwnd, SW_MINIMIZE);
+            } else {
+                restore_window(hwnd);
+            }
+        }
+        WM_HOTKEY => with_state(|state| state.hotkey(wparam as i32)),
+        // Windows is closing: without this it would start again on a silent output.
+        WM_ENDSESSION if wparam != 0 => {
+            DestroyWindow(hwnd);
         }
         WM_ACTIVATE if wparam & 0xffff == WA_INACTIVE as usize => {
             let focus = GetFocus();
@@ -1150,7 +1494,9 @@ unsafe extern "system" fn window_proc(
         },
         WM_ACTIVATE_WINDOW => restore_window(hwnd),
         // In high contrast mode Windows draws everything in the user's own colors.
-        WM_NOTIFY | WM_CTLCOLORSTATIC | WM_CTLCOLORLISTBOX if VIEW.get().high_contrast => {
+        WM_NOTIFY | WM_CTLCOLORSTATIC | WM_CTLCOLORLISTBOX | WM_CTLCOLOREDIT
+            if VIEW.get().high_contrast =>
+        {
             return DefWindowProcW(hwnd, message, wparam, lparam);
         }
         WM_NOTIFY if (*(lparam as *const NMHDR)).code == NM_CUSTOMDRAW => {
@@ -1174,7 +1520,7 @@ unsafe extern "system" fn window_proc(
             let on_card = style & LABEL_ON_CARD != 0;
             return set_colors(wparam as HDC, text, if on_card { CARD } else { BACKGROUND });
         }
-        WM_CTLCOLORLISTBOX => return set_colors(wparam as HDC, TEXT, CONTROL),
+        WM_CTLCOLORLISTBOX | WM_CTLCOLOREDIT => return set_colors(wparam as HDC, TEXT, CONTROL),
         WM_ERASEBKGND => return 1,
         WM_PAINT => {
             let mut paint: PAINTSTRUCT = std::mem::zeroed();
@@ -1202,6 +1548,8 @@ unsafe extern "system" fn window_proc(
             KillTimer(hwnd, TIMER_STATUS);
             if let Some(mut state) = STATE.take() {
                 state.update_tray(NIM_DELETE);
+                let status = state.backend.status();
+                state.follow_output(status.output_device_id);
                 state.save();
                 state.backend.stop_engine();
                 for font in state.fonts {
@@ -1219,7 +1567,11 @@ unsafe extern "system" fn window_proc(
     0
 }
 
-pub fn run(settings: AppSettings, backend: Box<dyn UiBackend>) -> Result<(), String> {
+pub fn run(
+    settings: AppSettings,
+    backend: Box<dyn UiBackend>,
+    in_tray: bool,
+) -> Result<(), String> {
     unsafe {
         InitCommonControlsEx(&INITCOMMONCONTROLSEX {
             dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
@@ -1288,6 +1640,9 @@ pub fn run(settings: AppSettings, backend: Box<dyn UiBackend>) -> Result<(), Str
             start_stop: null_mut(),
             effects: null_mut(),
             preset: null_mut(),
+            preset_name: null_mut(),
+            save_preset: null_mut(),
+            delete_preset: null_mut(),
             output: null_mut(),
             reset: null_mut(),
             sound_settings: null_mut(),
@@ -1298,20 +1653,29 @@ pub fn run(settings: AppSettings, backend: Box<dyn UiBackend>) -> Result<(), Str
             shown: Default::default(),
             before_reset: None,
             custom: None,
+            presets: Vec::new(),
+            presets_folder: user_presets_folder(),
+            own_preset: String::new(),
             clipped_at: None,
+            notice: None,
+            fxsound_open: false,
+            fxsound_checked_at: None,
         };
         state.build()?;
         state.apply_theme();
         // Without it sliders still work, they just read out plain numbers.
         let _ = state.describe_sliders();
         state.list_devices();
+        state.list_presets();
         state.layout();
         state.show_settings();
+        state.register_hotkeys();
         state.show_status();
         SetFocus(state.effects);
         state.update_tray(NIM_ADD);
         STATE.set(Some(state));
-        ShowWindow(hwnd, SW_SHOW);
+        // Minimizing is what sends the window to the tray.
+        ShowWindow(hwnd, if in_tray { SW_SHOWMINNOACTIVE } else { SW_SHOW });
 
         let mut message: MSG = std::mem::zeroed();
         loop {

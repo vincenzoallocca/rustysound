@@ -232,7 +232,7 @@ impl rustysound_ui::UiBackend for AppUiBackend {
             return;
         }
         let control = Arc::clone(&self.control);
-        let engine = start_audio_engine(output_device_id, control);
+        let engine = start_audio_engine(output_device_id, true, control);
         self.engine = Some(engine);
     }
 
@@ -260,6 +260,7 @@ impl rustysound_ui::UiBackend for AppUiBackend {
                 detail_text: String::new(),
                 routing_hint: String::new(),
                 peak_level: 0.0,
+                output_device_id: None,
             };
         };
 
@@ -319,15 +320,17 @@ impl rustysound_ui::UiBackend for AppUiBackend {
             detail_text,
             routing_hint,
             peak_level: snap.peak_level,
+            output_device_id: engine.requested_output_device(),
         }
     }
 }
 
 fn start_audio_engine(
     initial_output_id: Option<String>,
+    take_default_output: bool,
     control: Arc<SharedDspControl>,
 ) -> rustysound_audio::AudioEngine {
-    rustysound_audio::AudioEngine::start(initial_output_id, move || {
+    rustysound_audio::AudioEngine::start(initial_output_id, take_default_output, move || {
         #[cfg(windows)]
         {
             OriginalDfxProcessor::new(control)
@@ -461,7 +464,8 @@ fn main() {
         if let Err(error) = print_audio_devices() {
             eprintln!("WASAPI enumeration unavailable: {error:?}");
         }
-        let mut engine = start_audio_engine(settings.output_device_id.clone(), control);
+        // Ctrl+C ends this mode at once, with no chance to give the Windows output back.
+        let mut engine = start_audio_engine(settings.output_device_id.clone(), false, control);
         println!("Running headless loopback engine (press Ctrl+C to stop)...");
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -491,6 +495,7 @@ fn main() {
     let initial_engine = if settings.auto_start && !no_autostart {
         Some(start_audio_engine(
             settings.output_device_id.clone(),
+            true,
             Arc::clone(&control),
         ))
     } else {
@@ -498,7 +503,8 @@ fn main() {
     };
 
     let backend = Box::new(AppUiBackend::new(control, initial_engine));
-    if let Err(error) = rustysound_ui::run_native_window(settings, backend) {
+    let in_tray = arguments.iter().any(|arg| arg == "--tray");
+    if let Err(error) = rustysound_ui::run_native_window(settings, backend, in_tray) {
         eprintln!("Could not start native UI: {error}");
     }
 }

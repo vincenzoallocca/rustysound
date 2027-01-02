@@ -5,7 +5,11 @@
 //! dedicated worker thread, converts channels if needed using preallocated
 //! buffers, and renders to the selected physical output endpoint.
 
+#[cfg(windows)]
+use crate::default_output::{default_output_id, set_default_output, VolumeLink};
 use crate::WorkerStopSignal;
+#[cfg(windows)]
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -65,6 +69,10 @@ pub trait AudioBlockProcessor {
 struct SharedEngineControl {
     stop: WorkerStopSignal,
     restart_generation: AtomicU64,
+    /// Send everyone's sound to FxSound Speakers while running, and back when done.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    take_default_output: bool,
+    /// Where the user wants to hear it. Follows the output they choose in Windows.
     requested_output_id: Mutex<Option<String>>,
     snapshot: Mutex<EngineSnapshot>,
 }
@@ -89,7 +97,11 @@ pub struct AudioEngine {
 }
 
 impl AudioEngine {
-    pub fn start<P, F>(initial_output_id: Option<String>, processor_factory: F) -> Self
+    pub fn start<P, F>(
+        initial_output_id: Option<String>,
+        take_default_output: bool,
+        processor_factory: F,
+    ) -> Self
     where
         P: AudioBlockProcessor,
         F: FnOnce() -> Result<P, String> + Send + 'static,
@@ -97,6 +109,7 @@ impl AudioEngine {
         let shared = Arc::new(SharedEngineControl {
             stop: WorkerStopSignal::new(),
             restart_generation: AtomicU64::new(0),
+            take_default_output,
             requested_output_id: Mutex::new(initial_output_id),
             snapshot: Mutex::new(EngineSnapshot {
                 state: EngineState::Starting,
@@ -130,6 +143,11 @@ impl AudioEngine {
         self.shared
             .restart_generation
             .fetch_add(1, Ordering::Release);
+    }
+
+    pub fn requested_output_device(&self) -> Option<String> {
+        let guard = self.shared.requested_output_id.lock().ok()?;
+        guard.clone()
     }
 
     pub fn request_restart(&self) {
@@ -283,6 +301,14 @@ where
         }
     };
 
+    let devices_changed = Arc::new(AtomicBool::new(false));
+    let enumerator = wasapi::DeviceEnumerator::new().ok();
+    // Dropped, and so unregistered, before COM is.
+    let _watch = enumerator
+        .as_ref()
+        .and_then(|enumerator| watch_devices(enumerator, &devices_changed));
+    let mut fallback_output_id = None;
+
     while !shared.stop.is_stop_requested() {
         let generation = shared.restart_generation.load(Ordering::Acquire);
         let requested_output = shared
@@ -295,6 +321,8 @@ where
             &shared,
             &mut processor,
             requested_output.as_deref(),
+            &mut fallback_output_id,
+            &devices_changed,
             generation,
         ) {
             SessionExit::Stopped => break,
@@ -317,7 +345,51 @@ where
         }
     }
 
+    if shared.take_default_output {
+        if let Some(enumerator) = &enumerator {
+            give_back_default_output(&shared, enumerator);
+        }
+    }
     shared.set_state(EngineState::Stopped);
+}
+
+/// Without the app nobody plays what goes to FxSound Speakers: leave Windows on the output
+/// the user was hearing, unless they have already chosen another one.
+#[cfg(windows)]
+fn give_back_default_output(shared: &SharedEngineControl, enumerator: &wasapi::DeviceEnumerator) {
+    let on_virtual = enumerator
+        .get_default_device(wasapi::Direction::Render)
+        .and_then(|device| device.get_friendlyname())
+        .is_ok_and(|name| crate::is_fxsound_virtual_endpoint(&name));
+    let output_id = match shared.snapshot.lock() {
+        Ok(snapshot) => snapshot.output_device_id.clone(),
+        Err(_) => return,
+    };
+    if on_virtual && !output_id.is_empty() {
+        let _ = set_default_output(&output_id);
+    }
+}
+
+/// Raise `changed` when an output comes, goes or becomes the default one.
+#[cfg(windows)]
+fn watch_devices(
+    enumerator: &wasapi::DeviceEnumerator,
+    changed: &Arc<AtomicBool>,
+) -> Option<wasapi::DeviceEventRegistration> {
+    let mut callbacks = wasapi::DeviceEventCallbacks::new();
+    let flag = Arc::clone(changed);
+    callbacks.set_device_state_callback(move |_, _| flag.store(true, Ordering::Release));
+    let flag = Arc::clone(changed);
+    callbacks.set_default_device_callback(move |_, _, _| flag.store(true, Ordering::Release));
+    enumerator.register_notification_callback(callbacks).ok()
+}
+
+#[cfg(windows)]
+fn is_active(enumerator: &wasapi::DeviceEnumerator, device_id: &str) -> bool {
+    enumerator
+        .get_device(device_id)
+        .and_then(|device| device.get_state())
+        .is_ok_and(|state| state == wasapi::DeviceState::Active)
 }
 
 #[cfg(windows)]
@@ -355,6 +427,8 @@ fn run_windows_session<P: AudioBlockProcessor>(
     shared: &SharedEngineControl,
     processor: &mut P,
     requested_output_id: Option<&str>,
+    fallback_output_id: &mut Option<String>,
+    devices_changed: &AtomicBool,
     generation: u64,
 ) -> SessionExit {
     use std::time::{Duration, Instant};
@@ -367,10 +441,7 @@ fn run_windows_session<P: AudioBlockProcessor>(
         Err(error) => return SessionExit::Reconnect(format!("enumerator: {error}")),
     };
 
-    let default_render_id = enumerator
-        .get_default_device(Direction::Render)
-        .ok()
-        .and_then(|d| d.get_id().ok());
+    let default_render_id = default_output_id(&enumerator);
 
     let collection = match enumerator.get_device_collection(Direction::Render) {
         Ok(collection) => collection,
@@ -387,6 +458,7 @@ fn run_windows_session<P: AudioBlockProcessor>(
     let mut capture_name = String::new();
     let mut requested_output = None;
     let mut default_physical_output = None;
+    let mut fallback_output = None;
     let mut first_physical_output = None;
 
     for index in 0..count {
@@ -408,9 +480,16 @@ fn run_windows_session<P: AudioBlockProcessor>(
             requested_output = Some((id.clone(), name.clone(), device));
         } else if default_render_id.as_deref() == Some(id.as_str()) {
             default_physical_output = Some((id.clone(), name.clone(), device));
+        } else if fallback_output_id.as_deref() == Some(id.as_str()) {
+            fallback_output = Some((id.clone(), name.clone(), device));
         } else if first_physical_output.is_none() {
             first_physical_output = Some((id, name, device));
         }
+    }
+
+    // Once Windows is on FxSound Speakers it no longer says which output it used before.
+    if let Some((id, _, _)) = &default_physical_output {
+        *fallback_output_id = Some(id.clone());
     }
 
     let Some(capture_dev) = capture_device else {
@@ -419,6 +498,7 @@ fn run_windows_session<P: AudioBlockProcessor>(
 
     let Some((output_id, output_name, output_dev)) = requested_output
         .or(default_physical_output)
+        .or(fallback_output)
         .or(first_physical_output)
     else {
         return SessionExit::OutputMissing;
@@ -534,6 +614,16 @@ fn run_windows_session<P: AudioBlockProcessor>(
         return SessionExit::Reconnect(format!("render start: {error}"));
     }
 
+    let mut volume = None;
+    if shared.take_default_output {
+        volume = VolumeLink::new(&capture_dev, &output_dev).ok();
+    }
+    // Only now: until here the sound had to keep going where it was.
+    if shared.take_default_output && !capture_is_default {
+        capture_is_default = set_default_output(&capture_id).is_ok();
+    }
+
+    let current_output_id = output_id.clone();
     // Unlike the periodic telemetry this update must not be skipped.
     let running = |s: &mut EngineSnapshot| {
         s.state = EngineState::Running;
@@ -556,7 +646,7 @@ fn run_windows_session<P: AudioBlockProcessor>(
     let mut dropped = 0_u64;
     let mut idle = true;
     let mut last_telemetry = Instant::now();
-    let mut last_default_check = last_telemetry;
+    let mut last_volume = last_telemetry;
 
     let exit = loop {
         if shared.stop.is_stop_requested() {
@@ -564,6 +654,36 @@ fn run_windows_session<P: AudioBlockProcessor>(
         }
         if shared.restart_generation.load(Ordering::Acquire) != generation {
             break SessionExit::RestartRequested;
+        }
+
+        if devices_changed.swap(false, Ordering::AcqRel) {
+            let default_id = default_output_id(&enumerator);
+            capture_is_default = default_id.as_deref() == Some(capture_id.as_str());
+            let requested_is_here =
+                requested_output_id.is_some_and(|id| is_active(&enumerator, id));
+            if shared.take_default_output && !capture_is_default {
+                if let Some(id) = default_id {
+                    // Another output picked in Windows means "play there". While the chosen
+                    // one is unplugged it is only a stand-in, and the choice is kept.
+                    *fallback_output_id = Some(id.clone());
+                    if requested_is_here || requested_output_id.is_none() {
+                        if let Ok(mut guard) = shared.requested_output_id.lock() {
+                            *guard = Some(id);
+                        }
+                    }
+                    break SessionExit::RestartRequested;
+                }
+            }
+            if requested_is_here && requested_output_id != Some(current_output_id.as_str()) {
+                break SessionExit::RestartRequested;
+            }
+        }
+
+        if last_volume.elapsed() >= Duration::from_millis(100) {
+            last_volume = Instant::now();
+            if let Some(link) = &mut volume {
+                let _ = link.sync();
+            }
         }
 
         if last_telemetry.elapsed() >= Duration::from_millis(40) {
@@ -586,14 +706,6 @@ fn run_windows_session<P: AudioBlockProcessor>(
             if capture_event.wait_for_event(100).is_err() {
                 idle = true;
                 peak = 0.0;
-                // Nothing is playing, so a slow COM call cannot cause a glitch here.
-                if last_default_check.elapsed() >= Duration::from_secs(1) {
-                    last_default_check = Instant::now();
-                    capture_is_default = enumerator
-                        .get_default_device(Direction::Render)
-                        .and_then(|device| device.get_id())
-                        .is_ok_and(|id| id == capture_id);
-                }
             }
             continue;
         }

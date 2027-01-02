@@ -19,6 +19,8 @@ pub struct UiStatus {
     pub detail_text: String,
     pub routing_hint: String,
     pub peak_level: f32,
+    /// Changes by itself when the user picks another output in Windows.
+    pub output_device_id: Option<String>,
 }
 
 /// Host callbacks implemented by `rustysound-app` so the UI crate stays
@@ -59,8 +61,9 @@ pub fn activate_running_window() -> bool {
 pub fn run_native_window(
     initial_settings: rustysound_core::AppSettings,
     backend: Box<dyn UiBackend>,
+    in_tray: bool,
 ) -> Result<(), String> {
-    win32_ui::run(initial_settings, backend)
+    win32_ui::run(initial_settings, backend, in_tray)
 }
 
 /// The native Win32 window is unavailable on non-Windows targets.
@@ -68,6 +71,7 @@ pub fn run_native_window(
 pub fn run_native_window(
     _initial_settings: rustysound_core::AppSettings,
     _backend: Box<dyn UiBackend>,
+    _in_tray: bool,
 ) -> Result<(), String> {
     Err("RustySound's native UI is supported only on Windows".to_owned())
 }

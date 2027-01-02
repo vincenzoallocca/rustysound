@@ -2,6 +2,8 @@
 //!
 //! Provides WASAPI endpoint enumeration, worker-stop primitives, and the live WASAPI loopback passthrough engine.
 
+#[cfg(windows)]
+mod default_output;
 pub mod engine;
 
 pub use engine::{AudioBlockProcessor, AudioEngine, EngineSnapshot, EngineState};
