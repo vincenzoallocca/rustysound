@@ -28,7 +28,7 @@ pub struct UiStatus {
 pub trait UiBackend {
     fn list_output_devices(&mut self) -> Vec<UiDeviceItem>;
     fn is_engine_running(&self) -> bool;
-    fn start_engine(&mut self, output_device_id: Option<String>);
+    fn start_engine(&mut self, settings: &rustysound_core::AppSettings);
     fn stop_engine(&mut self);
     fn set_output_device(&mut self, output_device_id: Option<String>);
     fn apply_settings(&mut self, settings: &rustysound_core::AppSettings);

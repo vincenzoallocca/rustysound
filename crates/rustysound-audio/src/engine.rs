@@ -99,6 +99,7 @@ pub struct AudioEngine {
 impl AudioEngine {
     pub fn start<P, F>(
         initial_output_id: Option<String>,
+        initial_output_name: Option<String>,
         take_default_output: bool,
         processor_factory: F,
     ) -> Self
@@ -121,11 +122,11 @@ impl AudioEngine {
             .name("rustysound-audio".to_owned())
             .spawn(move || {
                 #[cfg(windows)]
-                run_windows_engine(worker_shared, processor_factory);
+                run_windows_engine(worker_shared, initial_output_name, processor_factory);
 
                 #[cfg(not(windows))]
                 {
-                    let _ = processor_factory;
+                    let _ = (initial_output_name, processor_factory);
                     worker_shared.set_state(EngineState::Error(
                         "Live WASAPI audio engine is supported only on Windows".to_owned(),
                     ));
@@ -267,8 +268,11 @@ pub fn convert_channels_f32(
 }
 
 #[cfg(windows)]
-fn run_windows_engine<P, F>(shared: Arc<SharedEngineControl>, processor_factory: F)
-where
+fn run_windows_engine<P, F>(
+    shared: Arc<SharedEngineControl>,
+    initial_output_name: Option<String>,
+    processor_factory: F,
+) where
     P: AudioBlockProcessor,
     F: FnOnce() -> Result<P, String>,
 {
@@ -308,6 +312,7 @@ where
         .as_ref()
         .and_then(|enumerator| watch_devices(enumerator, &devices_changed));
     let mut fallback_output_id = None;
+    let mut requested_name = initial_output_name;
 
     while !shared.stop.is_stop_requested() {
         let generation = shared.restart_generation.load(Ordering::Acquire);
@@ -321,6 +326,7 @@ where
             &shared,
             &mut processor,
             requested_output.as_deref(),
+            &mut requested_name,
             &mut fallback_output_id,
             &devices_changed,
             generation,
@@ -384,6 +390,56 @@ fn watch_devices(
     enumerator.register_notification_callback(callbacks).ok()
 }
 
+/// Id, name and device of every output that can play now.
+#[cfg(windows)]
+fn render_devices(
+    enumerator: &wasapi::DeviceEnumerator,
+) -> Result<Vec<(String, String, wasapi::Device)>, String> {
+    let collection = enumerator
+        .get_device_collection(wasapi::Direction::Render)
+        .map_err(|error| error.to_string())?;
+    let count = collection
+        .get_nbr_devices()
+        .map_err(|error| error.to_string())?;
+    Ok((0..count)
+        .filter_map(|index| {
+            let device = collection.get_device_at_index(index).ok()?;
+            Some((
+                device.get_id().ok()?,
+                device.get_friendlyname().ok()?,
+                device,
+            ))
+        })
+        .collect())
+}
+
+/// Headphones paired again, or a USB card in another port, come back with a new id and
+/// sometimes with a number in the name.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn find_by_name<'a>(
+    names: impl Iterator<Item = &'a String> + Clone,
+    wanted: &str,
+) -> Option<usize> {
+    names.clone().position(|name| name == wanted).or_else(|| {
+        let wanted = without_number(wanted);
+        names
+            .clone()
+            .position(|name| without_number(name) == wanted)
+    })
+}
+
+/// "Headphones (2- Model)" is "Headphones (Model)" for Windows, seen once more.
+fn without_number(name: &str) -> String {
+    if let Some((kind, rest)) = name.split_once('(') {
+        if let Some((number, model)) = rest.split_once("- ") {
+            if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) {
+                return format!("{kind}({model}");
+            }
+        }
+    }
+    name.to_owned()
+}
+
 #[cfg(windows)]
 fn is_active(enumerator: &wasapi::DeviceEnumerator, device_id: &str) -> bool {
     enumerator
@@ -427,6 +483,7 @@ fn run_windows_session<P: AudioBlockProcessor>(
     shared: &SharedEngineControl,
     processor: &mut P,
     requested_output_id: Option<&str>,
+    requested_name: &mut Option<String>,
     fallback_output_id: &mut Option<String>,
     devices_changed: &AtomicBool,
     generation: u64,
@@ -443,66 +500,54 @@ fn run_windows_session<P: AudioBlockProcessor>(
 
     let default_render_id = default_output_id(&enumerator);
 
-    let collection = match enumerator.get_device_collection(Direction::Render) {
-        Ok(collection) => collection,
+    let (virtual_outputs, mut outputs): (Vec<_>, Vec<_>) = match render_devices(&enumerator) {
+        Ok(devices) => devices
+            .into_iter()
+            .partition(|(_, name, _)| crate::is_fxsound_virtual_endpoint(name)),
         Err(error) => return SessionExit::Reconnect(format!("device collection: {error}")),
     };
-
-    let count = match collection.get_nbr_devices() {
-        Ok(count) => count,
-        Err(error) => return SessionExit::Reconnect(format!("device count: {error}")),
-    };
-
-    let mut capture_device = None;
-    let mut capture_id = String::new();
-    let mut capture_name = String::new();
-    let mut requested_output = None;
-    let mut default_physical_output = None;
-    let mut fallback_output = None;
-    let mut first_physical_output = None;
-
-    for index in 0..count {
-        let Ok(device) = collection.get_device_at_index(index) else {
-            continue;
-        };
-        let (Ok(id), Ok(name)) = (device.get_id(), device.get_friendlyname()) else {
-            continue;
-        };
-        if crate::is_fxsound_virtual_endpoint(&name) {
-            if capture_device.is_none() {
-                capture_id = id;
-                capture_name = name;
-                capture_device = Some(device);
-            }
-            continue;
-        }
-        if requested_output_id == Some(id.as_str()) {
-            requested_output = Some((id.clone(), name.clone(), device));
-        } else if default_render_id.as_deref() == Some(id.as_str()) {
-            default_physical_output = Some((id.clone(), name.clone(), device));
-        } else if fallback_output_id.as_deref() == Some(id.as_str()) {
-            fallback_output = Some((id.clone(), name.clone(), device));
-        } else if first_physical_output.is_none() {
-            first_physical_output = Some((id, name, device));
-        }
-    }
-
-    // Once Windows is on FxSound Speakers it no longer says which output it used before.
-    if let Some((id, _, _)) = &default_physical_output {
-        *fallback_output_id = Some(id.clone());
-    }
-
-    let Some(capture_dev) = capture_device else {
+    let Some((capture_id, capture_name, capture_dev)) = virtual_outputs.into_iter().next() else {
         return SessionExit::VirtualDriverMissing;
     };
 
-    let Some((output_id, output_name, output_dev)) = requested_output
-        .or(default_physical_output)
-        .or(fallback_output)
-        .or(first_physical_output)
+    let with_id = |wanted: Option<&str>| {
+        outputs
+            .iter()
+            .position(|(id, ..)| Some(id.as_str()) == wanted)
+    };
+    let requested = with_id(requested_output_id).or_else(|| {
+        requested_output_id?;
+        find_by_name(
+            outputs.iter().map(|(_, name, _)| name),
+            requested_name.as_ref()?,
+        )
+    });
+    let default_output = with_id(default_render_id.as_deref());
+    // Once Windows is on FxSound Speakers it no longer says which output it used before.
+    if let Some(index) = default_output {
+        *fallback_output_id = Some(outputs[index].0.clone());
+    }
+    let Some(chosen) = requested
+        .or(default_output)
+        .or_else(|| with_id(fallback_output_id.as_deref()))
+        .or((!outputs.is_empty()).then_some(0))
     else {
         return SessionExit::OutputMissing;
     };
+    let (output_id, output_name, output_dev) = outputs.swap_remove(chosen);
+
+    let mut requested_output_id = requested_output_id.map(str::to_owned);
+    if requested.is_some() {
+        *requested_name = Some(output_name.clone());
+        // Found by name: from now on by its new id, unless the user has just picked another.
+        if let Ok(mut guard) = shared.requested_output_id.lock() {
+            if *guard == requested_output_id {
+                *guard = Some(output_id.clone());
+            }
+        }
+        requested_output_id = Some(output_id.clone());
+    }
+    let requested_output_id = requested_output_id.as_deref();
 
     let mut capture_is_default = default_render_id.as_deref() == Some(capture_id.as_str());
 
@@ -677,6 +722,16 @@ fn run_windows_session<P: AudioBlockProcessor>(
             if requested_is_here && requested_output_id != Some(current_output_id.as_str()) {
                 break SessionExit::RestartRequested;
             }
+            if let (false, Some(_), Some(wanted)) = (
+                requested_is_here,
+                requested_output_id,
+                requested_name.as_ref(),
+            ) {
+                let devices = render_devices(&enumerator).unwrap_or_default();
+                if find_by_name(devices.iter().map(|(_, name, _)| name), wanted).is_some() {
+                    break SessionExit::RestartRequested;
+                }
+            }
         }
 
         if last_volume.elapsed() >= Duration::from_millis(100) {
@@ -768,6 +823,22 @@ fn run_windows_session<P: AudioBlockProcessor>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_an_output_that_came_back_with_another_number() {
+        let names = [
+            "Speakers (USB)",
+            "Headphones (2- Max-3)",
+            "Headphones (Max-3)",
+        ]
+        .map(str::to_owned);
+        let find = |wanted| find_by_name(names.iter(), wanted);
+        assert_eq!(find("Headphones (Max-3)"), Some(2));
+        assert_eq!(find("Headphones (5- Max-3)"), Some(1));
+        assert_eq!(find("Speakers (3- USB)"), Some(0));
+        assert_eq!(find("Headset (Max-3)"), None);
+        assert_eq!(find("Headphones (Studio- Max-3)"), None);
+    }
 
     #[test]
     fn converts_stereo_to_mono_and_quad() {

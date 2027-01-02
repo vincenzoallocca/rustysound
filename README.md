@@ -29,7 +29,7 @@ FxSound per Windows, riscritto in Rust: stesso motore audio, molta meno RAM, un 
 - **Slider comodi:** un clic salta al punto, la rotella regola, il doppio clic torna a zero.
 - **Provare senza perdere nulla:** Reset si annulla e, finché l'app è aperta, "Custom" conserva il tuo mix mentre provi i preset.
 - **I tuoi preset:** Save salva il suono di adesso con un nome. Il formato è lo stesso di FxSound (`.fac`) e al primo avvio RustySound copia quelli che avevi creato lì.
-- **Windows si sistema da solo:** mentre è attivo prende il posto dell'uscita predefinita; quando lo fermi o lo chiudi, la restituisce. Se in Windows scegli altre casse, ci va anche lui. I tasti del volume funzionano come sempre.
+- **Windows si sistema da solo:** mentre è attivo prende il posto dell'uscita predefinita; quando lo fermi o lo chiudi, la restituisce. Se in Windows scegli altre casse, ci va anche lui. Riconosce le tue cuffie anche dopo averle riassociate. I tasti del volume funzionano come sempre.
 - **Scorciatoie ovunque:** effetti, finestra, preset e uscita, anche con la finestra chiusa.
 - **Ti dice cosa non va:** avvisa se Windows manda l'audio altrove o se il volume distorce, e indica come rimediare.
 - **Resta in disparte:** ridotta a icona va nella tray e continua a lavorare.
@@ -99,7 +99,7 @@ Il suono non cambia: rispetto alla versione Rust precedente, l'uscita del DSP è
 - **Metodo:** 3 giri alternati tra le due app, mediana. 1 MB = 1.048.576 byte.
 - **Audio in corso:** un tono di prova verso FxSound Speakers, con gli effetti attivi in entrambe le app ma con preset diversi.
 - **CPU:** molto bassa in entrambe e troppo variabile per dichiarare un vincitore.
-- **Versioni:** il peso è della v0.3.0. La RAM della tabella è stata misurata poco prima della v0.2.0; ricontrollata sulla v0.2.0 a finestra aperta, resta tra 5,8 e 5,9 MB.
+- **Versioni:** il peso è della v0.3.1. La RAM della tabella è stata misurata poco prima della v0.2.0; ricontrollata sulla v0.2.0 a finestra aperta, resta tra 5,8 e 5,9 MB.
 - **Dati grezzi:** [docs/benchmarks](docs/benchmarks/2026-12-26-fxsound-vs-rustysound.csv).
 
 ## Documentazione

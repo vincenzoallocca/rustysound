@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "rustysound-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustysound-audio",
  "rustysound-core",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "rustysound-audio"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "wasapi",
  "windows",
@@ -89,11 +89,11 @@ dependencies = [
 
 [[package]]
 name = "rustysound-core"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "rustysound-dsp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cc",
  "rustysound-core",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "rustysound-ui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustysound-core",
  "windows",

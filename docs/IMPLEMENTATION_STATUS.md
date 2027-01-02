@@ -30,7 +30,7 @@ routing through the original FxSound `DfxDsp` C++ engine and a native Win32 UI.
     multimedia roles; calls keep their device) and gives the default back to the
     real output on Stop, exit and Windows shutdown. Not after a crash or a kill.
   - Follows the output picked in Windows, and goes back to the chosen one when it
-    is plugged in again.
+    is plugged in again, by name when pairing it again gave it a new id.
   - Keeps volume and mute of FxSound Speakers and of the real output together.
 - DfxDsp loads its rear, side, center and subwoofer engines (about 1.6 MB each)
   only for formats that have those channels.

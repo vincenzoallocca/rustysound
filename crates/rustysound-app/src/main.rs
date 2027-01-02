@@ -227,12 +227,12 @@ impl rustysound_ui::UiBackend for AppUiBackend {
         self.engine.is_some()
     }
 
-    fn start_engine(&mut self, output_device_id: Option<String>) {
+    fn start_engine(&mut self, settings: &rustysound_core::AppSettings) {
         if self.engine.is_some() {
             return;
         }
         let control = Arc::clone(&self.control);
-        let engine = start_audio_engine(output_device_id, true, control);
+        let engine = start_audio_engine(settings, true, control);
         self.engine = Some(engine);
     }
 
@@ -326,26 +326,31 @@ impl rustysound_ui::UiBackend for AppUiBackend {
 }
 
 fn start_audio_engine(
-    initial_output_id: Option<String>,
+    settings: &rustysound_core::AppSettings,
     take_default_output: bool,
     control: Arc<SharedDspControl>,
 ) -> rustysound_audio::AudioEngine {
-    rustysound_audio::AudioEngine::start(initial_output_id, take_default_output, move || {
-        #[cfg(windows)]
-        {
-            OriginalDfxProcessor::new(control)
-        }
-        #[cfg(not(windows))]
-        {
-            let dsp = rustysound_dsp::DspProcessor::new(48_000, 2)
-                .map_err(|error| format!("{error:?}"))?;
-            Ok(FallbackDspProcessor {
-                dsp,
-                control,
-                applied_version: 0,
-            })
-        }
-    })
+    rustysound_audio::AudioEngine::start(
+        settings.output_device_id.clone(),
+        settings.output_device_name.clone(),
+        take_default_output,
+        move || {
+            #[cfg(windows)]
+            {
+                OriginalDfxProcessor::new(control)
+            }
+            #[cfg(not(windows))]
+            {
+                let dsp = rustysound_dsp::DspProcessor::new(48_000, 2)
+                    .map_err(|error| format!("{error:?}"))?;
+                Ok(FallbackDspProcessor {
+                    dsp,
+                    control,
+                    applied_version: 0,
+                })
+            }
+        },
+    )
 }
 
 fn main() {
@@ -465,7 +470,7 @@ fn main() {
             eprintln!("WASAPI enumeration unavailable: {error:?}");
         }
         // Ctrl+C ends this mode at once, with no chance to give the Windows output back.
-        let mut engine = start_audio_engine(settings.output_device_id.clone(), false, control);
+        let mut engine = start_audio_engine(&settings, false, control);
         println!("Running headless loopback engine (press Ctrl+C to stop)...");
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -493,11 +498,7 @@ fn main() {
     }
 
     let initial_engine = if settings.auto_start && !no_autostart {
-        Some(start_audio_engine(
-            settings.output_device_id.clone(),
-            true,
-            Arc::clone(&control),
-        ))
+        Some(start_audio_engine(&settings, true, Arc::clone(&control)))
     } else {
         None
     };

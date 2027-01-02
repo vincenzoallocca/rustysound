@@ -1019,8 +1019,7 @@ impl State {
                     self.backend.stop_engine();
                 } else {
                     self.backend.apply_settings(&self.settings);
-                    self.backend
-                        .start_engine(self.settings.output_device_id.clone());
+                    self.backend.start_engine(&self.settings);
                 }
                 self.show_status();
             }
